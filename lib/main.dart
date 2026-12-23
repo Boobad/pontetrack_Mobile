@@ -10,6 +10,7 @@ import 'ui/features/auth/view_models/auth_view_model.dart';
 import 'ui/features/auth/views/farm_selection_screen.dart';
 import 'ui/features/auth/views/login_screen.dart';
 import 'ui/features/home/views/role_home_shell.dart';
+import 'ui/features/onboarding/views/onboarding_screen.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -77,6 +78,9 @@ class _AuthGate extends StatelessWidget {
               ],
             ),
           ),
+        ),
+      AuthStatus.onboarding => OnboardingScreen(
+          onFinished: () => context.read<AuthViewModel>().completeOnboarding(),
         ),
       AuthStatus.unauthenticated => const LoginScreen(),
       AuthStatus.needsFarmSelection => const FarmSelectionScreen(),

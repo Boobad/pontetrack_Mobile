@@ -14,6 +14,7 @@ class TokenStorageService {
   static const _kRefreshToken = 'pt_refresh_token';
   static const _kUserProfile = 'pt_user_profile';
   static const _kActiveFermeId = 'pt_active_ferme_id';
+  static const _kOnboardingSeen = 'pt_onboarding_seen';
 
   final FlutterSecureStorage _storage;
 
@@ -55,7 +56,20 @@ class TokenStorageService {
     return raw != null ? int.tryParse(raw) : null;
   }
 
+  Future<bool> hasSeenOnboarding() async {
+    final raw = await _storage.read(key: _kOnboardingSeen);
+    return raw == 'true';
+  }
+
+  Future<void> setOnboardingSeen(bool seen) async {
+    await _storage.write(key: _kOnboardingSeen, value: seen ? 'true' : 'false');
+  }
+
   Future<void> clearAll() async {
+    final seen = await hasSeenOnboarding();
     await _storage.deleteAll();
+    if (seen) {
+      await setOnboardingSeen(true);
+    }
   }
 }

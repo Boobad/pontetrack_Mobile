@@ -198,11 +198,20 @@ class _LoginScreenState extends State<LoginScreen> {
                         ),
                       ),
                     ),
-                    const SizedBox(height: 20),
+                    const SizedBox(height: 16),
                     Text(
                       'Application terrain réservée aux équipes de ferme\n(Propriétaire, Chef d\'Élevage, Agent Terrain, Commercial)',
                       textAlign: TextAlign.center,
                       style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
+                    ),
+                    const SizedBox(height: 8),
+                    TextButton.icon(
+                      onPressed: () => authVm.replayOnboarding(),
+                      icon: const Icon(Icons.auto_stories_outlined, size: 17),
+                      label: const Text('Revoir la présentation'),
+                      style: TextButton.styleFrom(
+                        foregroundColor: AppTheme.primaryGreen,
+                      ),
                     ),
                   ],
                 ),

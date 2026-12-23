@@ -96,6 +96,10 @@ class AuthRepository {
     }
   }
 
+  Future<bool> hasSeenOnboarding() => _tokenStorage.hasSeenOnboarding();
+
+  Future<void> markOnboardingSeen() => _tokenStorage.setOnboardingSeen(true);
+
   Future<int?> getSavedActiveFermeId() => _tokenStorage.getActiveFermeId();
 
   Future<void> saveActiveFermeId(int fermeId) => _tokenStorage.saveActiveFermeId(fermeId);

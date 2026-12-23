@@ -5,6 +5,7 @@ import '../../../../domain/models/auth_models.dart';
 
 enum AuthStatus {
   initializing,
+  onboarding,
   unauthenticated,
   needsFarmSelection,
   authenticated,
@@ -35,6 +36,27 @@ class AuthViewModel extends ChangeNotifier {
     _status = AuthStatus.initializing;
     notifyListeners();
 
+    final seenOnboarding = await _authRepository.hasSeenOnboarding();
+    if (!seenOnboarding) {
+      _status = AuthStatus.onboarding;
+      notifyListeners();
+      return;
+    }
+
+    await _restoreSessionOrLogin();
+  }
+
+  Future<void> completeOnboarding() async {
+    await _authRepository.markOnboardingSeen();
+    await _restoreSessionOrLogin();
+  }
+
+  void replayOnboarding() {
+    _status = AuthStatus.onboarding;
+    notifyListeners();
+  }
+
+  Future<void> _restoreSessionOrLogin() async {
     final profile = await _authRepository.restoreSession();
     if (profile == null || profile.fermes.isEmpty) {
       _user = null;
