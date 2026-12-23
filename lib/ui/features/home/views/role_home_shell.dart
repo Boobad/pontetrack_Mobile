@@ -4,6 +4,7 @@ import '../../../../core/theme/app_theme.dart';
 import '../../../../data/services/connectivity_service.dart';
 import '../../../../data/services/local_db_service.dart';
 import '../../../../domain/models/auth_models.dart';
+import '../../agent/views/agent_lots_tab.dart';
 import '../../agent/views/agent_releve_tab.dart';
 import '../../auth/view_models/auth_view_model.dart';
 import '../../owner/views/owner_dashboard_tab.dart';
@@ -150,6 +151,11 @@ class _RoleHomeShellState extends State<RoleHomeShell> {
     if (role == UserRole.agentTerrain && safeIndex == 0) {
       return AgentReleveTab(
         onReleveSavedLocally: () => setState(() => _pendingSyncCount++),
+      );
+    }
+    if (role == UserRole.agentTerrain && safeIndex == 1) {
+      return AgentLotsTab(
+        onGoToReleve: () => setState(() => _selectedIndex = 0),
       );
     }
 
