@@ -6,6 +6,7 @@ import '../../../../data/services/local_db_service.dart';
 import '../../../../domain/models/auth_models.dart';
 import '../../agent/views/agent_lots_tab.dart';
 import '../../agent/views/agent_releve_tab.dart';
+import '../../agent/views/agent_sync_tab.dart';
 import '../../auth/view_models/auth_view_model.dart';
 import '../../owner/views/owner_dashboard_tab.dart';
 import '../../owner/views/owner_elevage_tab.dart';
@@ -109,7 +110,7 @@ class _RoleHomeShellState extends State<RoleHomeShell> {
         children: [
           _NetworkStatusBanner(isOnline: isOnline, pendingCount: _pendingSyncCount),
           Expanded(
-            child: _buildTabBody(user.role, ferme, tabs, safeIndex),
+            child: _buildTabBody(user.role, ferme, tabs, safeIndex, isOnline),
           ),
         ],
       ),
@@ -129,6 +130,7 @@ class _RoleHomeShellState extends State<RoleHomeShell> {
     FermeResume ferme,
     List<_NavTab> tabs,
     int safeIndex,
+    bool isOnline,
   ) {
     if (role == UserRole.proprietaire && safeIndex == 0) {
       return OwnerDashboardTab(
@@ -155,6 +157,13 @@ class _RoleHomeShellState extends State<RoleHomeShell> {
     }
     if (role == UserRole.agentTerrain && safeIndex == 1) {
       return AgentLotsTab(
+        onGoToReleve: () => setState(() => _selectedIndex = 0),
+      );
+    }
+    if (role == UserRole.agentTerrain && safeIndex == 2) {
+      return AgentSyncTab(
+        isOnline: isOnline,
+        onSyncCompleted: () => setState(() => _pendingSyncCount = 0),
         onGoToReleve: () => setState(() => _selectedIndex = 0),
       );
     }
