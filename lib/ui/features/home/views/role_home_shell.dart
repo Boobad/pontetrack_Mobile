@@ -7,6 +7,7 @@ import '../../../../domain/models/auth_models.dart';
 import '../../auth/view_models/auth_view_model.dart';
 import '../../owner/views/owner_dashboard_tab.dart';
 import '../../owner/views/owner_elevage_tab.dart';
+import '../../owner/views/owner_equipe_tab.dart';
 import '../../owner/views/owner_stocks_tab.dart';
 import '../../owner/views/owner_ventes_tab.dart';
 
@@ -141,6 +142,9 @@ class _RoleHomeShellState extends State<RoleHomeShell> {
     }
     if (role == UserRole.proprietaire && safeIndex == 3) {
       return const OwnerVentesTab();
+    }
+    if (role == UserRole.proprietaire && safeIndex == 4) {
+      return const OwnerEquipeTab();
     }
 
     return Center(
