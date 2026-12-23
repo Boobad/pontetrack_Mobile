@@ -1,7 +1,8 @@
-import 'package:material_ui/material_ui.dart';
+ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../data/services/connectivity_service.dart';
+import '../../../../domain/models/auth_models.dart';
 import '../view_models/auth_view_model.dart';
 
 class LoginScreen extends StatefulWidget {
@@ -205,6 +206,12 @@ class _LoginScreenState extends State<LoginScreen> {
                       style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
                     ),
                     const SizedBox(height: 8),
+                    OutlinedButton.icon(
+                      onPressed: () => authVm.enterUiPreviewMode(UserRole.proprietaire),
+                      icon: const Icon(Icons.visibility_rounded, size: 19),
+                      label: const Text('Aperçu UI — Espace Propriétaire'),
+                    ),
+                    const SizedBox(height: 6),
                     TextButton.icon(
                       onPressed: () => authVm.replayOnboarding(),
                       icon: const Icon(Icons.auto_stories_outlined, size: 17),

@@ -5,6 +5,7 @@ import '../../../../data/services/connectivity_service.dart';
 import '../../../../data/services/local_db_service.dart';
 import '../../../../domain/models/auth_models.dart';
 import '../../auth/view_models/auth_view_model.dart';
+import '../../owner/views/owner_dashboard_tab.dart';
 
 class RoleHomeShell extends StatefulWidget {
   const RoleHomeShell({super.key});
@@ -102,47 +103,7 @@ class _RoleHomeShellState extends State<RoleHomeShell> {
         children: [
           _NetworkStatusBanner(isOnline: isOnline, pendingCount: _pendingSyncCount),
           Expanded(
-            child: Center(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(24),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        CircleAvatar(
-                          radius: 34,
-                          backgroundColor: AppTheme.surfaceTint,
-                          child: Icon(
-                            tabs[safeIndex].icon,
-                            size: 36,
-                            color: AppTheme.primaryGreen,
-                          ),
-                        ),
-                        const SizedBox(height: 16),
-                        Text(
-                          tabs[safeIndex].label,
-                          style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800),
-                        ),
-                        const SizedBox(height: 8),
-                        Text(
-                          tabs[safeIndex].description,
-                          textAlign: TextAlign.center,
-                          style: TextStyle(fontSize: 14, color: Colors.grey.shade700),
-                        ),
-                        const SizedBox(height: 16),
-                        Chip(
-                          avatar: const Icon(Icons.verified_user, size: 18, color: AppTheme.primaryGreen),
-                          label: Text('Session JWT sécurisée • Ferme #${ferme.id}'),
-                          backgroundColor: AppTheme.surfaceTint,
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ),
+            child: _buildTabBody(user.role, ferme, tabs, safeIndex),
           ),
         ],
       ),
@@ -153,6 +114,62 @@ class _RoleHomeShellState extends State<RoleHomeShell> {
           for (final t in tabs)
             NavigationDestination(icon: Icon(t.icon), label: t.label),
         ],
+      ),
+    );
+  }
+
+  Widget _buildTabBody(
+    UserRole role,
+    FermeResume ferme,
+    List<_NavTab> tabs,
+    int safeIndex,
+  ) {
+    if (role == UserRole.proprietaire && safeIndex == 0) {
+      return OwnerDashboardTab(
+        fermeNom: ferme.nom,
+        onNavigateTab: (index) => setState(() => _selectedIndex = index),
+      );
+    }
+
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Card(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                CircleAvatar(
+                  radius: 34,
+                  backgroundColor: AppTheme.surfaceTint,
+                  child: Icon(
+                    tabs[safeIndex].icon,
+                    size: 36,
+                    color: AppTheme.primaryGreen,
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Text(
+                  tabs[safeIndex].label,
+                  style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  tabs[safeIndex].description,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 14, color: Colors.grey.shade700),
+                ),
+                const SizedBox(height: 16),
+                Chip(
+                  avatar: const Icon(Icons.construction_rounded, size: 18, color: AppTheme.primaryGreen),
+                  label: Text('Prochaine page UI • Ferme #${ferme.id}'),
+                  backgroundColor: AppTheme.surfaceTint,
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }

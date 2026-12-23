@@ -56,6 +56,39 @@ class AuthViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Mode Aperçu UI (sans appel API) pour valider visuellement les écrans d'un rôle.
+  void enterUiPreviewMode(UserRole role) {
+    const demoFermes = [
+      FermeResume(
+        id: 1,
+        nom: 'Ferme Avicole Soleil',
+        localisation: 'Songon, Abidjan',
+        statut: 'ACTIF',
+      ),
+      FermeResume(
+        id: 2,
+        nom: 'Ferme Espoir Nord',
+        localisation: 'Bouaké',
+        statut: 'ACTIF',
+      ),
+    ];
+
+    _user = UserProfile(
+      id: 100,
+      nom: 'Kouassi',
+      prenom: 'Jean',
+      email: 'apercu@pontetrack.com',
+      telephone: '+2250700000002',
+      role: role,
+      actif: true,
+      fermes: role == UserRole.proprietaire ? demoFermes : [demoFermes.first],
+    );
+    _activeFerme = demoFermes.first;
+    _errorMessage = null;
+    _status = AuthStatus.authenticated;
+    notifyListeners();
+  }
+
   Future<void> _restoreSessionOrLogin() async {
     final profile = await _authRepository.restoreSession();
     if (profile == null || profile.fermes.isEmpty) {
