@@ -1,4 +1,4 @@
- import 'package:material_ui/material_ui.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../data/services/connectivity_service.dart';
@@ -205,11 +205,11 @@ class _LoginScreenState extends State<LoginScreen> {
                       textAlign: TextAlign.center,
                       style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
                     ),
-                    const SizedBox(height: 8),
+                    const SizedBox(height: 10),
                     OutlinedButton.icon(
-                      onPressed: () => authVm.enterUiPreviewMode(UserRole.proprietaire),
+                      onPressed: () => _showRolePreviewSheet(context, authVm),
                       icon: const Icon(Icons.visibility_rounded, size: 19),
-                      label: const Text('Aperçu UI — Espace Propriétaire'),
+                      label: const Text('Aperçu UI par rôle (sans serveur)'),
                     ),
                     const SizedBox(height: 6),
                     TextButton.icon(
@@ -227,6 +227,86 @@ class _LoginScreenState extends State<LoginScreen> {
           ),
         ),
       ),
+    );
+  }
+
+  void _showRolePreviewSheet(BuildContext context, AuthViewModel authVm) {
+    showModalBottomSheet<void>(
+      context: context,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Choisir un espace à prévisualiser',
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+              ),
+              const SizedBox(height: 12),
+              _rolePreviewTile(
+                ctx,
+                authVm,
+                UserRole.proprietaire,
+                Icons.dashboard_rounded,
+                AppTheme.primaryGreen,
+                '5/5 pages prêtes',
+              ),
+              _rolePreviewTile(
+                ctx,
+                authVm,
+                UserRole.agentTerrain,
+                Icons.edit_note_rounded,
+                AppTheme.accentAmber,
+                'Page 1 prête (Saisie rapide < 30s)',
+              ),
+              _rolePreviewTile(
+                ctx,
+                authVm,
+                UserRole.chefElevage,
+                Icons.vaccines_rounded,
+                AppTheme.infoBlue,
+                'Prochain espace',
+              ),
+              _rolePreviewTile(
+                ctx,
+                authVm,
+                UserRole.commercial,
+                Icons.point_of_sale_rounded,
+                AppTheme.purpleCommercial,
+                'Prochain espace',
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _rolePreviewTile(
+    BuildContext ctx,
+    AuthViewModel authVm,
+    UserRole role,
+    IconData icon,
+    Color color,
+    String subtitle,
+  ) {
+    return ListTile(
+      leading: CircleAvatar(
+        backgroundColor: color.withValues(alpha: 0.14),
+        child: Icon(icon, color: color),
+      ),
+      title: Text(role.label, style: const TextStyle(fontWeight: FontWeight.w700)),
+      subtitle: Text(subtitle, style: const TextStyle(fontSize: 12.5)),
+      trailing: const Icon(Icons.chevron_right_rounded),
+      onTap: () {
+        Navigator.pop(ctx);
+        authVm.enterUiPreviewMode(role);
+      },
     );
   }
 }
