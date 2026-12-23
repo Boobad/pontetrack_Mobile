@@ -8,6 +8,7 @@ import '../../agent/views/agent_lots_tab.dart';
 import '../../agent/views/agent_releve_tab.dart';
 import '../../agent/views/agent_sync_tab.dart';
 import '../../auth/view_models/auth_view_model.dart';
+import '../../chef/views/chef_dashboard_tab.dart';
 import '../../owner/views/owner_dashboard_tab.dart';
 import '../../owner/views/owner_elevage_tab.dart';
 import '../../owner/views/owner_equipe_tab.dart';
@@ -165,6 +166,12 @@ class _RoleHomeShellState extends State<RoleHomeShell> {
         isOnline: isOnline,
         onSyncCompleted: () => setState(() => _pendingSyncCount = 0),
         onGoToReleve: () => setState(() => _selectedIndex = 0),
+      );
+    }
+    if (role == UserRole.chefElevage && safeIndex == 0) {
+      return ChefDashboardTab(
+        fermeNom: ferme.nom,
+        onNavigateTab: (index) => setState(() => _selectedIndex = index),
       );
     }
 
