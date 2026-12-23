@@ -1,0 +1,134 @@
+import 'package:flutter/foundation.dart';
+import '../../../../data/repositories/auth_repository.dart';
+import '../../../../data/services/api_client.dart';
+import '../../../../domain/models/auth_models.dart';
+
+enum AuthStatus {
+  initializing,
+  unauthenticated,
+  needsFarmSelection,
+  authenticated,
+}
+
+class AuthViewModel extends ChangeNotifier {
+  AuthViewModel({required AuthRepository authRepository})
+      : _authRepository = authRepository;
+
+  final AuthRepository _authRepository;
+
+  AuthStatus _status = AuthStatus.initializing;
+  AuthStatus get status => _status;
+
+  UserProfile? _user;
+  UserProfile? get user => _user;
+
+  FermeResume? _activeFerme;
+  FermeResume? get activeFerme => _activeFerme;
+
+  bool _isLoading = false;
+  bool get isLoading => _isLoading;
+
+  String? _errorMessage;
+  String? get errorMessage => _errorMessage;
+
+  Future<void> initialize() async {
+    _status = AuthStatus.initializing;
+    notifyListeners();
+
+    final profile = await _authRepository.restoreSession();
+    if (profile == null || profile.fermes.isEmpty) {
+      _user = null;
+      _activeFerme = null;
+      _status = AuthStatus.unauthenticated;
+      notifyListeners();
+      return;
+    }
+
+    _user = profile;
+    final savedFermeId = await _authRepository.getSavedActiveFermeId();
+    if (savedFermeId != null) {
+      final matching = profile.fermes.where((f) => f.id == savedFermeId);
+      if (matching.isNotEmpty) {
+        _activeFerme = matching.first;
+        _status = AuthStatus.authenticated;
+        notifyListeners();
+        return;
+      }
+    }
+
+    if (profile.fermes.length == 1) {
+      _activeFerme = profile.fermes.first;
+      await _authRepository.saveActiveFermeId(_activeFerme!.id);
+      _status = AuthStatus.authenticated;
+    } else {
+      _status = AuthStatus.needsFarmSelection;
+    }
+    notifyListeners();
+  }
+
+  Future<bool> login({required String email, required String motDePasse}) async {
+    _isLoading = true;
+    _errorMessage = null;
+    notifyListeners();
+
+    try {
+      final profile = await _authRepository.login(
+        email: email,
+        motDePasse: motDePasse,
+      );
+      _user = profile;
+      if (profile.fermes.length == 1) {
+        _activeFerme = profile.fermes.first;
+        await _authRepository.saveActiveFermeId(_activeFerme!.id);
+        _status = AuthStatus.authenticated;
+      } else {
+        _activeFerme = null;
+        _status = AuthStatus.needsFarmSelection;
+      }
+      return true;
+    } on ApiFailure catch (e) {
+      _errorMessage = e.message;
+      return false;
+    } finally {
+      _isLoading = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> selectFerme(FermeResume ferme) async {
+    _activeFerme = ferme;
+    await _authRepository.saveActiveFermeId(ferme.id);
+    _status = AuthStatus.authenticated;
+    notifyListeners();
+  }
+
+  Future<void> logout({bool allDevices = false}) async {
+    _isLoading = true;
+    notifyListeners();
+    try {
+      await _authRepository.logout(allDevices: allDevices);
+    } finally {
+      _user = null;
+      _activeFerme = null;
+      _errorMessage = null;
+      _isLoading = false;
+      _status = AuthStatus.unauthenticated;
+      notifyListeners();
+    }
+  }
+
+  Future<void> forceSessionExpired() async {
+    _user = null;
+    _activeFerme = null;
+    _errorMessage = 'Votre session a expiré. Veuillez vous reconnecter.';
+    _status = AuthStatus.unauthenticated;
+    notifyListeners();
+  }
+
+  void clearError() {
+    if (_errorMessage != null) {
+      _errorMessage = null;
+      notifyListeners();
+    }
+  }
+}
