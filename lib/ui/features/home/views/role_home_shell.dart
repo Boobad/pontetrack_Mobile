@@ -6,6 +6,7 @@ import '../../../../data/services/local_db_service.dart';
 import '../../../../domain/models/auth_models.dart';
 import '../../auth/view_models/auth_view_model.dart';
 import '../../owner/views/owner_dashboard_tab.dart';
+import '../../owner/views/owner_elevage_tab.dart';
 
 class RoleHomeShell extends StatefulWidget {
   const RoleHomeShell({super.key});
@@ -129,6 +130,9 @@ class _RoleHomeShellState extends State<RoleHomeShell> {
         fermeNom: ferme.nom,
         onNavigateTab: (index) => setState(() => _selectedIndex = index),
       );
+    }
+    if (role == UserRole.proprietaire && safeIndex == 1) {
+      return const OwnerElevageTab();
     }
 
     return Center(
