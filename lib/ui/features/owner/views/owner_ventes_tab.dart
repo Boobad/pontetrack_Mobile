@@ -148,32 +148,21 @@ class _OwnerVentesTabState extends State<OwnerVentesTab> {
             ),
           ],
         ),
-        Positioned(
-          right: 16,
-          bottom: 16,
-          child: FloatingActionButton.extended(
-            backgroundColor: _subTabIndex == 2 ? AppTheme.accentAmber : AppTheme.purpleCommercial,
-            foregroundColor: Colors.white,
-            onPressed: () {
-              if (_subTabIndex == 0) {
-                _openNewVenteSheet();
-              } else if (_subTabIndex == 1) {
-                _openNewClientSheet();
-              } else {
-                _openNewChargeSheet();
-              }
-            },
-            icon: const Icon(Icons.add_rounded),
-            label: Text(
-              switch (_subTabIndex) {
-                0 => 'Nouvelle vente',
-                1 => 'Nouveau client',
-                _ => 'Nouvelle charge',
-              },
-              style: const TextStyle(fontWeight: FontWeight.w700),
+        if (_subTabIndex == 2)
+          Positioned(
+            right: 16,
+            bottom: 16,
+            child: FloatingActionButton.extended(
+              backgroundColor: AppTheme.accentAmber,
+              foregroundColor: Colors.white,
+              onPressed: _openNewChargeSheet,
+              icon: const Icon(Icons.add_rounded),
+              label: const Text(
+                'Nouvelle dépense',
+                style: TextStyle(fontWeight: FontWeight.w700),
+              ),
             ),
           ),
-        ),
       ],
     );
   }
@@ -218,9 +207,21 @@ class _OwnerVentesTabState extends State<OwnerVentesTab> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
-                'Chiffre d\'affaires ventes',
-                style: TextStyle(color: Colors.white70, fontSize: 13, fontWeight: FontWeight.w600),
+              const Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'Suivi des ventes',
+                      style: TextStyle(color: Colors.white70, fontSize: 13, fontWeight: FontWeight.w600),
+                    ),
+                  ),
+                  Icon(Icons.visibility_outlined, color: Colors.white70, size: 17),
+                  SizedBox(width: 4),
+                  Text(
+                    'Lecture seule',
+                    style: TextStyle(color: Colors.white70, fontSize: 11.5, fontWeight: FontWeight.w600),
+                  ),
+                ],
               ),
               const SizedBox(height: 6),
               Text(
@@ -343,40 +344,21 @@ class _OwnerVentesTabState extends State<OwnerVentesTab> {
                 OutlinedButton.icon(
                   style: OutlinedButton.styleFrom(
                     minimumSize: const Size(0, 40),
-                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
                   ),
                   onPressed: () {
                     ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(content: Text('Aperçu Facture PDF ${v.numeroFacture} prêt pour l\'étape API.')),
+                      SnackBar(content: Text('Aperçu Reçu PDF ${v.numeroFacture} prêt pour l\'étape API.')),
                     );
                   },
                   icon: const Icon(Icons.picture_as_pdf_rounded, size: 17),
-                  label: const Text('PDF', style: TextStyle(fontSize: 12.5)),
+                  label: const Text('Voir le reçu PDF', style: TextStyle(fontSize: 12.5)),
                 ),
-                const SizedBox(width: 8),
-                if (reste > 0 && v.statut != 'ANNULEE')
-                  Expanded(
-                    child: FilledButton.icon(
-                      style: FilledButton.styleFrom(
-                        backgroundColor: AppTheme.primaryGreen,
-                        minimumSize: const Size(0, 40),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                      ),
-                      onPressed: () => _openEncaisserSheet(v),
-                      icon: const Icon(Icons.payments_rounded, size: 17),
-                      label: const Text('Encaisser', style: TextStyle(fontSize: 13)),
-                    ),
-                  )
-                else
-                  const Spacer(),
-                if (v.statut != 'ANNULEE') ...[
-                  const SizedBox(width: 6),
-                  IconButton(
-                    tooltip: 'Annuler la vente',
-                    icon: const Icon(Icons.cancel_outlined, color: AppTheme.dangerRed),
-                    onPressed: () => _openAnnulerVenteDialog(v),
-                  ),
-                ],
+                const Spacer(),
+                Text(
+                  'Géré par le Commercial',
+                  style: TextStyle(fontSize: 11.5, color: Colors.grey.shade600, fontStyle: FontStyle.italic),
+                ),
               ],
             ),
           ],
@@ -412,7 +394,7 @@ class _OwnerVentesTabState extends State<OwnerVentesTab> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Créances : ${_formatFcfa(totalCreances)}',
+                      'Impayés : ${_formatFcfa(totalCreances)}',
                       style: const TextStyle(
                         fontSize: 17,
                         fontWeight: FontWeight.w800,
@@ -420,7 +402,7 @@ class _OwnerVentesTabState extends State<OwnerVentesTab> {
                       ),
                     ),
                     Text(
-                      '${debiteurs.length} client(s) avec solde à recouvrer sur ${_clients.length}',
+                      '${debiteurs.length} client(s) avec crédit en cours sur ${_clients.length} (lecture seule)',
                       style: TextStyle(fontSize: 12.5, color: Colors.grey.shade800),
                     ),
                   ],
@@ -432,7 +414,7 @@ class _OwnerVentesTabState extends State<OwnerVentesTab> {
         const SizedBox(height: 10),
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
-          title: const Text('Afficher uniquement les créances en cours', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600)),
+          title: const Text('Afficher uniquement les clients avec impayé', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600)),
           value: _debiteursSeulement,
           activeTrackColor: AppTheme.accentAmber.withValues(alpha: 0.4),
           activeThumbColor: AppTheme.accentAmber,
@@ -485,7 +467,7 @@ class _OwnerVentesTabState extends State<OwnerVentesTab> {
                           borderRadius: BorderRadius.circular(10),
                         ),
                         child: Text(
-                          c.encoursCredit > 0 ? 'Dû : ${_formatFcfa(c.encoursCredit)}' : 'À jour',
+                          c.encoursCredit > 0 ? 'Doit : ${_formatFcfa(c.encoursCredit)}' : 'À jour ✓',
                           style: TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.w800,
@@ -495,26 +477,6 @@ class _OwnerVentesTabState extends State<OwnerVentesTab> {
                       ),
                     ],
                   ),
-                  if (c.encoursCredit > 0) ...[
-                    const SizedBox(height: 10),
-                    SizedBox(
-                      width: double.infinity,
-                      child: OutlinedButton.icon(
-                        style: OutlinedButton.styleFrom(
-                          minimumSize: const Size(0, 40),
-                          foregroundColor: AppTheme.accentAmber,
-                          side: const BorderSide(color: AppTheme.accentAmber),
-                        ),
-                        onPressed: () {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(content: Text('Relance préparée pour ${c.nom} (${c.telephone}).')),
-                          );
-                        },
-                        icon: const Icon(Icons.notifications_active_outlined, size: 17),
-                        label: const Text('Envoyer un rappel', style: TextStyle(fontSize: 13)),
-                      ),
-                    ),
-                  ],
                 ],
               ),
             ),
@@ -604,339 +566,8 @@ class _OwnerVentesTabState extends State<OwnerVentesTab> {
   }
 
   // ===========================================================================
-  // MODALES INTERACTIVES
+  // MODALE DÉPENSE (Ventes & Clients sont en consultation seule pour le Propriétaire)
   // ===========================================================================
-  void _openNewVenteSheet() {
-    _MockClient selectedClient = _clients.first;
-    int qte = 10;
-    String mode = 'MOBILE_MONEY';
-    final remiseCtrl = TextEditingController(text: '0');
-    final payeCtrl = TextEditingController(text: '25000');
-
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (ctx) => Padding(
-        padding: EdgeInsets.fromLTRB(20, 20, 20, MediaQuery.viewInsetsOf(ctx).bottom + 20),
-        child: StatefulBuilder(
-          builder: (ctx, setModalState) {
-            const prixAlveole = 2500;
-            final brut = prixAlveole * qte;
-            final remise = (int.tryParse(remiseCtrl.text) ?? 0).clamp(0, brut);
-            final net = brut - remise;
-            final paye = (int.tryParse(payeCtrl.text) ?? 0).clamp(0, net);
-            final reste = net - paye;
-
-            return SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const Text('Nouvelle vente d\'œufs', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
-                  const SizedBox(height: 4),
-                  Text('Prix : 2 500 FCFA par alvéole (30 œufs)', style: TextStyle(fontSize: 12.5, color: Colors.grey.shade700)),
-                  const SizedBox(height: 12),
-                  DropdownButtonFormField<_MockClient>(
-                    initialValue: selectedClient,
-                    isExpanded: true,
-                    decoration: const InputDecoration(labelText: 'Client'),
-                    items: _clients
-                        .map((c) => DropdownMenuItem(value: c, child: Text(c.nom, overflow: TextOverflow.ellipsis)))
-                        .toList(),
-                    onChanged: (v) {
-                      if (v != null) setModalState(() => selectedClient = v);
-                    },
-                  ),
-                  const SizedBox(height: 14),
-                  Row(
-                    children: [
-                      const Expanded(
-                        child: Text('Nombre d\'alvéoles', style: TextStyle(fontWeight: FontWeight.w700)),
-                      ),
-                      IconButton.filledTonal(
-                        onPressed: () => setModalState(() {
-                          qte = (qte - 1).clamp(1, 500);
-                          payeCtrl.text = mode == 'CREDIT' ? '0' : '${prixAlveole * qte}';
-                        }),
-                        icon: const Icon(Icons.remove_rounded),
-                      ),
-                      SizedBox(
-                        width: 48,
-                        child: Text('$qte', textAlign: TextAlign.center, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
-                      ),
-                      IconButton.filled(
-                        style: IconButton.styleFrom(backgroundColor: AppTheme.purpleCommercial),
-                        onPressed: () => setModalState(() {
-                          qte++;
-                          payeCtrl.text = mode == 'CREDIT' ? '0' : '${prixAlveole * qte}';
-                        }),
-                        icon: const Icon(Icons.add_rounded),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: TextField(
-                          controller: remiseCtrl,
-                          keyboardType: TextInputType.number,
-                          onChanged: (_) => setModalState(() {}),
-                          decoration: const InputDecoration(labelText: 'Réduction (FCFA)'),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: TextField(
-                          controller: payeCtrl,
-                          keyboardType: TextInputType.number,
-                          onChanged: (_) => setModalState(() {}),
-                          decoration: const InputDecoration(labelText: 'Argent reçu (FCFA)'),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                  Wrap(
-                    spacing: 8,
-                    children: ['ESPECES', 'MOBILE_MONEY', 'VIREMENT', 'CREDIT'].map((m) {
-                      final sel = mode == m;
-                      return ChoiceChip(
-                        label: Text(m.replaceAll('_', ' ')),
-                        selected: sel,
-                        selectedColor: AppTheme.purpleCommercial,
-                        checkmarkColor: Colors.white,
-                        labelStyle: TextStyle(
-                          color: sel ? Colors.white : Colors.grey.shade800,
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w600,
-                        ),
-                        onSelected: (_) => setModalState(() {
-                          mode = m;
-                          if (m == 'CREDIT') {
-                            payeCtrl.text = '0';
-                          } else {
-                            payeCtrl.text = '$net';
-                          }
-                        }),
-                      );
-                    }).toList(),
-                  ),
-                  const SizedBox(height: 12),
-                  Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFF3E5F5),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Text(
-                      'Total : ${_formatFcfa(net)} • Reste impayé : ${_formatFcfa(reste)}',
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(fontWeight: FontWeight.w800, color: AppTheme.purpleCommercial),
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-                  ElevatedButton(
-                    style: ElevatedButton.styleFrom(backgroundColor: AppTheme.purpleCommercial),
-                    onPressed: () {
-                      final statut = reste == 0 ? 'PAYEE' : (paye > 0 ? 'PARTIELLE' : 'CREDIT');
-                      setState(() {
-                        _ventes.insert(
-                          0,
-                          _MockVente(
-                            numeroFacture: 'FAC-20261223-N${_ventes.length + 10}',
-                            date: '23/12/2026',
-                            clientNom: selectedClient.nom,
-                            resumeLignes: '$qte alvéole(s) • Œufs commercialisables',
-                            montantNet: net,
-                            montantPaye: paye,
-                            statut: statut,
-                          ),
-                        );
-                        selectedClient.encoursCredit += reste;
-                      });
-                      Navigator.pop(ctx);
-                    },
-                    child: const Text('Valider la vente'),
-                  ),
-                ],
-              ),
-            );
-          },
-        ),
-      ),
-    );
-  }
-
-  void _openEncaisserSheet(_MockVente v) {
-    final montantCtrl = TextEditingController(text: '${v.resteAPayer}');
-    String mode = 'MOBILE_MONEY';
-
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (ctx) => Padding(
-        padding: EdgeInsets.fromLTRB(20, 20, 20, MediaQuery.viewInsetsOf(ctx).bottom + 20),
-        child: StatefulBuilder(
-          builder: (ctx, setModalState) => Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text('Encaisser • ${v.numeroFacture}', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
-              const SizedBox(height: 6),
-              Text('Reste à payer : ${_formatFcfa(v.resteAPayer)}', style: TextStyle(color: Colors.grey.shade700)),
-              const SizedBox(height: 14),
-              TextField(
-                controller: montantCtrl,
-                keyboardType: TextInputType.number,
-                decoration: const InputDecoration(labelText: 'Montant encaissé (FCFA)'),
-              ),
-              const SizedBox(height: 12),
-              Wrap(
-                spacing: 8,
-                children: ['ESPECES', 'MOBILE_MONEY', 'VIREMENT'].map((m) {
-                  final sel = mode == m;
-                  return ChoiceChip(
-                    label: Text(m.replaceAll('_', ' ')),
-                    selected: sel,
-                    selectedColor: AppTheme.primaryGreen,
-                    labelStyle: TextStyle(color: sel ? Colors.white : Colors.grey.shade800, fontWeight: FontWeight.w600),
-                    onSelected: (_) => setModalState(() => mode = m),
-                  );
-                }).toList(),
-              ),
-              const SizedBox(height: 18),
-              ElevatedButton(
-                onPressed: () {
-                  final amt = (int.tryParse(montantCtrl.text) ?? 0).clamp(0, v.resteAPayer);
-                  setState(() {
-                    v.montantPaye += amt;
-                    v.statut = v.resteAPayer == 0 ? 'PAYEE' : 'PARTIELLE';
-                    for (final c in _clients) {
-                      if (c.nom == v.clientNom) {
-                        c.encoursCredit = (c.encoursCredit - amt).clamp(0, 999999999);
-                      }
-                    }
-                  });
-                  Navigator.pop(ctx);
-                },
-                child: const Text('Enregistrer l\'encaissement'),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  void _openAnnulerVenteDialog(_MockVente v) {
-    final motifCtrl = TextEditingController(text: 'Erreur de saisie quantité');
-    showDialog<void>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text('Annuler ${v.numeroFacture} ?'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Text('Les œufs seront remis en stock et l\'action sera tracée dans l\'audit.'),
-            const SizedBox(height: 12),
-            TextField(controller: motifCtrl, decoration: const InputDecoration(labelText: 'Motif obligatoire')),
-          ],
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Retour')),
-          FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: AppTheme.dangerRed),
-            onPressed: () {
-              final oldReste = v.resteAPayer;
-              setState(() {
-                v.statut = 'ANNULEE';
-                for (final c in _clients) {
-                  if (c.nom == v.clientNom) {
-                    c.encoursCredit = (c.encoursCredit - oldReste).clamp(0, 999999999);
-                  }
-                }
-              });
-              Navigator.pop(ctx);
-            },
-            child: const Text('Annuler la vente'),
-          ),
-        ],
-      ),
-    );
-  }
-
-  void _openNewClientSheet() {
-    final nomCtrl = TextEditingController();
-    final telCtrl = TextEditingController();
-    final adrCtrl = TextEditingController();
-    String type = 'GROSSISTE';
-
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (ctx) => Padding(
-        padding: EdgeInsets.fromLTRB(20, 20, 20, MediaQuery.viewInsetsOf(ctx).bottom + 20),
-        child: StatefulBuilder(
-          builder: (ctx, setModalState) => Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const Text('Nouvelle fiche client', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
-              const SizedBox(height: 12),
-              TextField(controller: nomCtrl, decoration: const InputDecoration(labelText: 'Nom / Raison sociale')),
-              const SizedBox(height: 12),
-              TextField(controller: telCtrl, keyboardType: TextInputType.phone, decoration: const InputDecoration(labelText: 'Téléphone')),
-              const SizedBox(height: 12),
-              TextField(controller: adrCtrl, decoration: const InputDecoration(labelText: 'Adresse / Quartier')),
-              const SizedBox(height: 12),
-              DropdownButtonFormField<String>(
-                initialValue: type,
-                decoration: const InputDecoration(labelText: 'Type de client'),
-                items: const [
-                  DropdownMenuItem(value: 'GROSSISTE', child: Text('Grossiste')),
-                  DropdownMenuItem(value: 'REVENDEUR', child: Text('Revendeur')),
-                  DropdownMenuItem(value: 'PARTICULIER', child: Text('Particulier')),
-                ],
-                onChanged: (v) => setModalState(() => type = v ?? type),
-              ),
-              const SizedBox(height: 18),
-              ElevatedButton(
-                style: ElevatedButton.styleFrom(backgroundColor: AppTheme.purpleCommercial),
-                onPressed: () {
-                  if (nomCtrl.text.trim().isEmpty) return;
-                  setState(() {
-                    _clients.insert(
-                      0,
-                      _MockClient(
-                        nom: nomCtrl.text.trim(),
-                        telephone: telCtrl.text.trim().isEmpty ? 'Non renseigné' : telCtrl.text.trim(),
-                        adresse: adrCtrl.text.trim().isEmpty ? 'Abidjan' : adrCtrl.text.trim(),
-                        type: type,
-                        encoursCredit: 0,
-                      ),
-                    );
-                  });
-                  Navigator.pop(ctx);
-                },
-                child: const Text('Créer le client'),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
   void _openNewChargeSheet() {
     final libCtrl = TextEditingController();
     final mntCtrl = TextEditingController();
@@ -955,10 +586,11 @@ class _OwnerVentesTabState extends State<OwnerVentesTab> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Text('Enregistrer une charge', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+              const Text('Nouvelle dépense', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
               const SizedBox(height: 12),
               DropdownButtonFormField<String>(
                 initialValue: cat,
+                isExpanded: true,
                 decoration: const InputDecoration(labelText: 'Catégorie'),
                 items: const [
                   DropdownMenuItem(value: 'ALIMENT', child: Text('Aliment')),
