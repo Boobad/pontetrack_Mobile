@@ -314,7 +314,7 @@ class _OwnerDashboardTabState extends State<OwnerDashboardTab> {
               Expanded(
                 child: _QuickActionChip(
                   icon: Icons.receipt_long_rounded,
-                  label: 'Ventes & Crédit',
+                  label: 'Ventes & Impayés',
                   color: AppTheme.purpleCommercial,
                   onTap: () => widget.onNavigateTab(3),
                 ),
@@ -323,7 +323,7 @@ class _OwnerDashboardTabState extends State<OwnerDashboardTab> {
               Expanded(
                 child: _QuickActionChip(
                   icon: Icons.groups_rounded,
-                  label: 'Équipe & Audit',
+                  label: 'Mon Équipe',
                   color: AppTheme.infoBlue,
                   onTap: () => widget.onNavigateTab(4),
                 ),
@@ -413,14 +413,14 @@ class _FinanceHeroCard extends StatelessWidget {
         gradient: const LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [AppTheme.primaryGreen, Color(0xFF2E7D32)],
+          colors: [Color(0xFF0F3D1A), AppTheme.primaryGreen, Color(0xFF2E7D32)],
         ),
-        borderRadius: BorderRadius.circular(22),
+        borderRadius: BorderRadius.circular(24),
         boxShadow: [
           BoxShadow(
-            color: AppTheme.primaryGreen.withValues(alpha: 0.28),
-            blurRadius: 18,
-            offset: const Offset(0, 8),
+            color: AppTheme.primaryGreen.withValues(alpha: 0.24),
+            blurRadius: 12,
+            offset: const Offset(0, 6),
           ),
         ],
       ),
@@ -431,8 +431,8 @@ class _FinanceHeroCard extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(
-                'Marge nette • $periodLabel',
-                style: const TextStyle(color: Colors.white70, fontSize: 13.5, fontWeight: FontWeight.w500),
+                'Bénéfice net • $periodLabel',
+                style: const TextStyle(color: Colors.white70, fontSize: 13.5, fontWeight: FontWeight.w600),
               ),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
@@ -443,13 +443,13 @@ class _FinanceHeroCard extends StatelessWidget {
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Icon(Icons.arrow_upward_rounded, color: Color(0xFFB9F6CA), size: 14),
+                    const Icon(Icons.trending_up_rounded, color: Color(0xFFB9F6CA), size: 14),
                     const SizedBox(width: 4),
                     Text(
                       data.tendance,
                       style: const TextStyle(
                         color: Color(0xFFB9F6CA),
-                        fontWeight: FontWeight.w700,
+                        fontWeight: FontWeight.w800,
                         fontSize: 12,
                       ),
                     ),
@@ -463,41 +463,54 @@ class _FinanceHeroCard extends StatelessWidget {
             data.marge,
             style: const TextStyle(
               color: Colors.white,
-              fontSize: 28,
-              fontWeight: FontWeight.w800,
-              letterSpacing: -0.5,
+              fontSize: 31,
+              fontWeight: FontWeight.w900,
+              letterSpacing: -0.6,
             ),
           ),
           const SizedBox(height: 16),
           Row(
             children: [
               Expanded(
-                child: _HeroMiniStat(
-                  label: 'Chiffre d\'affaires',
-                  value: data.ca,
-                  icon: Icons.payments_outlined,
+                child: Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: _HeroMiniStat(
+                    label: 'Total ventes',
+                    value: data.ca,
+                    icon: Icons.payments_outlined,
+                  ),
                 ),
               ),
-              Container(height: 32, width: 1, color: Colors.white24),
-              const SizedBox(width: 14),
+              const SizedBox(width: 10),
               Expanded(
-                child: _HeroMiniStat(
-                  label: 'Charges',
-                  value: data.charges,
-                  icon: Icons.trending_down_rounded,
+                child: Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: _HeroMiniStat(
+                    label: 'Dépenses',
+                    value: data.charges,
+                    icon: Icons.trending_down_rounded,
+                  ),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 12),
           InkWell(
             onTap: onTapCreances,
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(14),
             child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
               decoration: BoxDecoration(
-                color: Colors.black.withValues(alpha: 0.18),
-                borderRadius: BorderRadius.circular(12),
+                color: Colors.black.withValues(alpha: 0.20),
+                borderRadius: BorderRadius.circular(14),
               ),
               child: Row(
                 children: [
@@ -505,11 +518,11 @@ class _FinanceHeroCard extends StatelessWidget {
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      'Créances clients en cours : ${data.creances}',
+                      'Impayés clients en cours : ${data.creances}',
                       style: const TextStyle(
                         color: Color(0xFFFFE082),
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w600,
+                        fontSize: 12.8,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
                   ),
@@ -574,11 +587,22 @@ class _KpiTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Card(
-      margin: EdgeInsets.zero,
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: accentColor.withValues(alpha: 0.16)),
+        boxShadow: [
+          BoxShadow(
+            color: accentColor.withValues(alpha: 0.07),
+            blurRadius: 12,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(20),
         child: Padding(
           padding: const EdgeInsets.all(14),
           child: Column(
@@ -593,28 +617,29 @@ class _KpiTile extends StatelessWidget {
                       title,
                       style: TextStyle(
                         fontSize: 12.5,
-                        fontWeight: FontWeight.w600,
+                        fontWeight: FontWeight.w700,
                         color: Colors.grey.shade700,
                       ),
                       overflow: TextOverflow.ellipsis,
                     ),
                   ),
                   Container(
-                    padding: const EdgeInsets.all(6),
+                    padding: const EdgeInsets.all(7),
                     decoration: BoxDecoration(
                       color: bgTint,
-                      borderRadius: BorderRadius.circular(10),
+                      borderRadius: BorderRadius.circular(11),
                     ),
-                    child: Icon(icon, color: accentColor, size: 18),
+                    child: Icon(icon, color: accentColor, size: 19),
                   ),
                 ],
               ),
               Text(
                 value,
                 style: TextStyle(
-                  fontSize: 22,
-                  fontWeight: FontWeight.w800,
+                  fontSize: 23,
+                  fontWeight: FontWeight.w900,
                   color: Colors.grey.shade900,
+                  letterSpacing: -0.3,
                 ),
               ),
               Text(

@@ -1,8 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 import '../../../../core/theme/app_theme.dart';
 
-/// Page 5 (dernière page) du Propriétaire : Gestion des Employés & Journal d'Audit.
-/// Version UI-First interactive avec données de démonstration réalistes.
+/// Page 5 du Propriétaire : Mon Équipe & Historique de la ferme.
+/// Design moderne, chaleureux et aéré : bandeau héro dégradé avec répartition par rôle,
+/// recherche rapide, cartes employés avec avatar + indicateur de statut + actions douces,
+/// et timeline claire d'historique sans jargon technique.
 class OwnerEquipeTab extends StatefulWidget {
   const OwnerEquipeTab({super.key});
 
@@ -11,9 +13,11 @@ class OwnerEquipeTab extends StatefulWidget {
 }
 
 class _OwnerEquipeTabState extends State<OwnerEquipeTab> {
-  int _subTabIndex = 0; // 0: Employés, 1: Journal d'Audit
-  String _empFilter = 'Actifs';
+  int _subTabIndex = 0; // 0: Mon Équipe, 1: Historique
+  String _empFilter = 'Actifs'; // Actifs | Tous | Désactivés
   String _auditFilter = 'Tout';
+  final TextEditingController _searchCtrl = TextEditingController();
+  String _searchQuery = '';
 
   final List<_MockEmploye> _employes = [
     _MockEmploye(
@@ -65,148 +69,230 @@ class _OwnerEquipeTabState extends State<OwnerEquipeTab> {
 
   final List<_MockAuditEntry> _audits = [
     _MockAuditEntry(
-      action: 'PRIX_OEUFS_MODIFIE',
+      titre: 'Prix de l\'alvéole modifié',
       categorie: 'Stocks & Prix',
       auteur: 'Jean Kouassi (Propriétaire)',
       date: '23/12/2026 • 11:20',
-      ancienneValeur: 'COMMERCIALISABLE : alvéole = 2 400 F',
-      nouvelleValeur: 'COMMERCIALISABLE : alvéole = 2 500 F',
+      ancienneValeur: '2 400 FCFA / alvéole',
+      nouvelleValeur: '2 500 FCFA / alvéole',
       color: AppTheme.primaryGreen,
       icon: Icons.sell_rounded,
     ),
     _MockAuditEntry(
-      action: 'STOCK_ALIMENT_AJUSTE',
+      titre: 'Correction du stock d\'aliment',
       categorie: 'Stocks & Prix',
       auteur: 'Moussa Traoré (Chef d\'Élevage)',
       date: '22/12/2026 • 16:05',
-      ancienneValeur: 'Pondeuse Phase 1 = 265 kg',
-      nouvelleValeur: 'Pondeuse Phase 1 = 240 kg (sacs humidifiés)',
+      ancienneValeur: 'Pondeuse Phase 1 : 265 kg',
+      nouvelleValeur: 'Pondeuse Phase 1 : 240 kg (sac humidifié)',
       color: AppTheme.accentAmber,
       icon: Icons.tune_rounded,
     ),
     _MockAuditEntry(
-      action: 'VENTE_ANNULEE',
+      titre: 'Vente annulée',
       categorie: 'Ventes',
       auteur: 'Fatou Bamba (Commercial)',
       date: '21/12/2026 • 14:32',
-      ancienneValeur: 'FAC-20261221-C012 • Net = 50 000 F',
-      nouvelleValeur: 'ANNULEE (erreur quantité client — stock restauré)',
+      ancienneValeur: 'FAC-20261221-C012 • 50 000 FCFA',
+      nouvelleValeur: 'Annulée (alvéoles remises en stock)',
       color: AppTheme.dangerRed,
       icon: Icons.cancel_outlined,
     ),
     _MockAuditEntry(
-      action: 'EMPLOYE_DEACTIVATED',
-      categorie: 'Équipe & Lots',
+      titre: 'Compte employé désactivé',
+      categorie: 'Équipe',
       auteur: 'Jean Kouassi (Propriétaire)',
       date: '15/11/2026 • 09:10',
-      ancienneValeur: 'ibrahim.ancien@fermesoleil.com (actif=true)',
-      nouvelleValeur: 'actif=false (départ — sessions révoquées)',
+      ancienneValeur: 'Ibrahim Coulibaly • Actif',
+      nouvelleValeur: 'Accès coupé (départ de la ferme)',
       color: AppTheme.infoBlue,
       icon: Icons.person_off_rounded,
     ),
   ];
 
   @override
-  Widget build(BuildContext context) {
-    return Stack(
-      children: [
-        Column(
-          children: [
-            Container(
-              color: Colors.white,
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-              child: SegmentedButton<int>(
-                segments: const [
-                  ButtonSegment(value: 0, label: Text('Employés'), icon: Icon(Icons.groups_rounded, size: 18)),
-                  ButtonSegment(value: 1, label: Text('Historique'), icon: Icon(Icons.shield_outlined, size: 18)),
-                ],
-                selected: {_subTabIndex},
-                onSelectionChanged: (s) => setState(() => _subTabIndex = s.first),
-                style: ButtonStyle(
-                  backgroundColor: WidgetStateProperty.resolveWith((states) {
-                    return states.contains(WidgetState.selected)
-                        ? const Color(0xFFE3F2FD)
-                        : Colors.white;
-                  }),
-                  foregroundColor: WidgetStateProperty.resolveWith((states) {
-                    return states.contains(WidgetState.selected)
-                        ? AppTheme.infoBlue
-                        : Colors.grey.shade700;
-                  }),
-                ),
-              ),
-            ),
-            const Divider(height: 1),
-            Expanded(
-              child: _subTabIndex == 0 ? _buildEmployesView() : _buildAuditView(),
-            ),
-          ],
-        ),
-        if (_subTabIndex == 0)
-          Positioned(
-            right: 16,
-            bottom: 16,
-            child: FloatingActionButton.extended(
-              backgroundColor: AppTheme.infoBlue,
-              foregroundColor: Colors.white,
-              onPressed: _openCreateEmployeSheet,
-              icon: const Icon(Icons.person_add_alt_1_rounded),
-              label: const Text('Nouvel employé', style: TextStyle(fontWeight: FontWeight.w700)),
-            ),
-          ),
-      ],
-    );
+  void dispose() {
+    _searchCtrl.dispose();
+    super.dispose();
   }
 
-  // ===========================================================================
-  // SOUS-ONGLET 1 : EMPLOYES DE LA FERME
-  // ===========================================================================
-  Widget _buildEmployesView() {
-    final actifs = _employes.where((e) => e.actif).toList();
-    final filtered = switch (_empFilter) {
-      'Actifs' => actifs,
-      'Désactivés' => _employes.where((e) => !e.actif).toList(),
-      _ => _employes,
-    };
+  @override
+  Widget build(BuildContext context) {
+    final actifsCount = _employes.where((e) => e.actif).length;
 
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 90),
+    return Column(
       children: [
+        // Sélecteur de sous-onglets en pilules douces
         Container(
-          padding: const EdgeInsets.all(15),
-          decoration: BoxDecoration(
-            color: const Color(0xFFE3F2FD),
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: AppTheme.infoBlue.withValues(alpha: 0.28)),
-          ),
+          color: Colors.white,
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
           child: Row(
             children: [
-              const Icon(Icons.groups_rounded, color: AppTheme.infoBlue, size: 28),
-              const SizedBox(width: 12),
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      '${actifs.length} employé(s) actif(s)',
-                      style: const TextStyle(
-                        fontSize: 17,
-                        fontWeight: FontWeight.w800,
-                        color: AppTheme.infoBlue,
-                      ),
-                    ),
-                    Text(
-                      '${_employes.length - actifs.length} compte(s) désactivé(s) • Accès isolé à cette ferme',
-                      style: TextStyle(fontSize: 12.5, color: Colors.grey.shade800),
-                    ),
-                  ],
+                child: _TopPillTab(
+                  label: 'Mon Équipe ($actifsCount)',
+                  icon: Icons.groups_rounded,
+                  selected: _subTabIndex == 0,
+                  onTap: () => setState(() => _subTabIndex = 0),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: _TopPillTab(
+                  label: 'Historique',
+                  icon: Icons.history_rounded,
+                  selected: _subTabIndex == 1,
+                  onTap: () => setState(() => _subTabIndex = 1),
                 ),
               ),
             ],
           ),
         ),
-        const SizedBox(height: 12),
+        const Divider(height: 1),
+        Expanded(
+          child: _subTabIndex == 0 ? _buildEmployesView() : _buildAuditView(),
+        ),
+      ],
+    );
+  }
 
+  // ===========================================================================
+  // SOUS-ONGLET 1 : MON ÉQUIPE
+  // ===========================================================================
+  Widget _buildEmployesView() {
+    final actifs = _employes.where((e) => e.actif).toList();
+    final chefs = actifs.where((e) => e.role == 'CHEF_ELEVAGE').length;
+    final agents = actifs.where((e) => e.role == 'AGENT_TERRAIN').length;
+    final commerciaux = actifs.where((e) => e.role == 'COMMERCIAL').length;
+
+    final q = _searchQuery.trim().toLowerCase();
+    final filtered = _employes.where((e) {
+      if (_empFilter == 'Actifs' && !e.actif) return false;
+      if (_empFilter == 'Désactivés' && e.actif) return false;
+      if (q.isNotEmpty) {
+        final full = '${e.prenom} ${e.nom} ${e.telephone} ${_roleLabel(e.role)}'.toLowerCase();
+        if (!full.contains(q)) return false;
+      }
+      return true;
+    }).toList();
+
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
+      children: [
+        // Carte Héro Équipe (sans Clip.antiAlias + BoxShadow combinés pour 0 lag GPU)
+        Container(
+          padding: const EdgeInsets.all(20),
+          decoration: BoxDecoration(
+            gradient: const LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [Color(0xFF14532D), AppTheme.primaryGreen, Color(0xFF2E7D32)],
+            ),
+            borderRadius: BorderRadius.circular(24),
+            boxShadow: [
+              BoxShadow(
+                color: AppTheme.primaryGreen.withValues(alpha: 0.22),
+                blurRadius: 12,
+                offset: const Offset(0, 6),
+              ),
+            ],
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.16),
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: const Icon(Icons.groups_rounded, color: Colors.white, size: 26),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'Équipe de la ferme',
+                          style: TextStyle(
+                            color: Colors.white70,
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        Text(
+                          '${actifs.length} membre(s) actif(s)',
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 22,
+                            fontWeight: FontWeight.w900,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              Row(
+                children: [
+                  Expanded(child: _HeroRoleCount(label: 'Chef', count: '$chefs')),
+                  const SizedBox(width: 8),
+                  Expanded(child: _HeroRoleCount(label: 'Agents', count: '$agents')),
+                  const SizedBox(width: 8),
+                  Expanded(child: _HeroRoleCount(label: 'Vente', count: '$commerciaux')),
+                ],
+              ),
+              const SizedBox(height: 14),
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton.icon(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: Colors.white,
+                    foregroundColor: AppTheme.primaryGreen,
+                    elevation: 0,
+                    minimumSize: const Size(double.infinity, 48),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                  ),
+                  onPressed: _openCreateEmployeSheet,
+                  icon: const Icon(Icons.person_add_alt_1_rounded, size: 20),
+                  label: const Text(
+                    'Ajouter un employé',
+                    style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+
+        const SizedBox(height: 14),
+
+        // Barre de recherche élégante
+        TextField(
+          controller: _searchCtrl,
+          onChanged: (v) => setState(() => _searchQuery = v),
+          decoration: InputDecoration(
+            hintText: 'Rechercher un employé, rôle ou numéro...',
+            prefixIcon: const Icon(Icons.search_rounded),
+            suffixIcon: _searchQuery.isNotEmpty
+                ? IconButton(
+                    icon: const Icon(Icons.close_rounded),
+                    onPressed: () {
+                      _searchCtrl.clear();
+                      setState(() => _searchQuery = '');
+                    },
+                  )
+                : null,
+          ),
+        ),
+
+        const SizedBox(height: 10),
+
+        // Filtres Actifs / Tous / Désactivés
         Row(
           children: ['Actifs', 'Tous', 'Désactivés'].map((label) {
             final sel = _empFilter == label;
@@ -215,10 +301,12 @@ class _OwnerEquipeTabState extends State<OwnerEquipeTab> {
               child: ChoiceChip(
                 label: Text(label),
                 selected: sel,
-                selectedColor: AppTheme.infoBlue,
+                selectedColor: AppTheme.primaryGreen,
+                checkmarkColor: Colors.white,
+                backgroundColor: Colors.white,
                 labelStyle: TextStyle(
                   color: sel ? Colors.white : Colors.grey.shade800,
-                  fontWeight: FontWeight.w600,
+                  fontWeight: FontWeight.w700,
                   fontSize: 12.5,
                 ),
                 onSelected: (_) => setState(() => _empFilter = label),
@@ -226,126 +314,235 @@ class _OwnerEquipeTabState extends State<OwnerEquipeTab> {
             );
           }).toList(),
         ),
-        const SizedBox(height: 10),
 
-        for (final emp in filtered) _buildEmployeCard(emp),
+        const SizedBox(height: 12),
+
+        if (filtered.isEmpty)
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                children: [
+                  Icon(Icons.person_search_rounded, size: 40, color: Colors.grey.shade400),
+                  const SizedBox(height: 8),
+                  const Text('Aucun employé trouvé', style: TextStyle(fontWeight: FontWeight.w800)),
+                ],
+              ),
+            ),
+          )
+        else
+          for (final emp in filtered) _buildEmployeCard(emp),
       ],
     );
   }
 
   Widget _buildEmployeCard(_MockEmploye emp) {
     final roleColor = _roleColor(emp.role);
+    final roleIcon = _roleIcon(emp.role);
+    final initials = '${emp.prenom[0]}${emp.nom[0]}'.toUpperCase();
 
-    return Card(
+    return Container(
       margin: const EdgeInsets.only(bottom: 12),
-      color: emp.actif ? Colors.white : Colors.grey.shade50,
-      child: Padding(
-        padding: const EdgeInsets.all(15),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                CircleAvatar(
-                  radius: 22,
-                  backgroundColor: roleColor.withValues(alpha: emp.actif ? 0.14 : 0.07),
-                  child: Text(
-                    '${emp.prenom[0]}${emp.nom[0]}'.toUpperCase(),
-                    style: TextStyle(
-                      color: emp.actif ? roleColor : Colors.grey,
-                      fontWeight: FontWeight.w800,
-                      fontSize: 15,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        '${emp.prenom} ${emp.nom}',
-                        style: TextStyle(
-                          fontWeight: FontWeight.w800,
-                          fontSize: 15.5,
-                          color: emp.actif ? Colors.black87 : Colors.grey.shade600,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(emp.email, style: TextStyle(fontSize: 12, color: Colors.grey.shade700)),
-                    ],
-                  ),
-                ),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: roleColor.withValues(alpha: 0.14),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Text(
-                    _roleLabel(emp.role),
-                    style: TextStyle(color: roleColor, fontWeight: FontWeight.w800, fontSize: 11),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 10),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(emp.telephone, style: TextStyle(fontSize: 12.5, color: Colors.grey.shade700)),
-                Text(
-                  'Connexion : ${emp.lastLogin}',
-                  style: TextStyle(fontSize: 11.5, color: Colors.grey.shade600),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            const Divider(height: 1),
-            const SizedBox(height: 8),
-            Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton.icon(
-                    style: OutlinedButton.styleFrom(
-                      minimumSize: const Size(0, 40),
-                      padding: const EdgeInsets.symmetric(horizontal: 8),
-                    ),
-                    onPressed: () => _openEditEmployeSheet(emp),
-                    icon: const Icon(Icons.edit_outlined, size: 17),
-                    label: const Text('Modifier', style: TextStyle(fontSize: 13)),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: OutlinedButton.icon(
-                    style: OutlinedButton.styleFrom(
-                      minimumSize: const Size(0, 40),
-                      foregroundColor: emp.actif ? AppTheme.dangerRed : AppTheme.primaryGreen,
-                      side: BorderSide(
-                        color: emp.actif ? AppTheme.dangerRed : AppTheme.primaryGreen,
-                        width: 1.3,
-                      ),
-                      padding: const EdgeInsets.symmetric(horizontal: 8),
-                    ),
-                    onPressed: () => _confirmToggleEmploye(emp),
-                    icon: Icon(
-                      emp.actif ? Icons.person_off_outlined : Icons.person_add_outlined,
-                      size: 17,
-                    ),
-                    label: Text(emp.actif ? 'Désactiver' : 'Réactiver', style: const TextStyle(fontSize: 13)),
-                  ),
-                ),
-              ],
-            ),
-          ],
+      padding: const EdgeInsets.all(15),
+      decoration: BoxDecoration(
+        color: emp.actif ? Colors.white : const Color(0xFFF8F9F8),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(
+          color: emp.actif ? roleColor.withValues(alpha: 0.24) : Colors.grey.shade300,
+          width: 1.2,
         ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.04),
+            blurRadius: 8,
+            offset: const Offset(0, 3),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              // Avatar dégradé + pastille en ligne / inactif
+              Stack(
+                children: [
+                  Container(
+                    width: 48,
+                    height: 48,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: emp.actif
+                            ? [roleColor.withValues(alpha: 0.85), roleColor]
+                            : [Colors.grey.shade400, Colors.grey.shade500],
+                      ),
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    child: Text(
+                      initials,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w900,
+                        fontSize: 16,
+                      ),
+                    ),
+                  ),
+                  Positioned(
+                    right: -1,
+                    bottom: -1,
+                    child: Container(
+                      width: 14,
+                      height: 14,
+                      decoration: BoxDecoration(
+                        color: emp.actif ? const Color(0xFF22C55E) : Colors.grey,
+                        shape: BoxShape.circle,
+                        border: Border.all(color: Colors.white, width: 2.2),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '${emp.prenom} ${emp.nom}',
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 16,
+                        color: emp.actif ? Colors.black87 : Colors.grey.shade600,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+                      decoration: BoxDecoration(
+                        color: (emp.actif ? roleColor : Colors.grey).withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(roleIcon, size: 13, color: emp.actif ? roleColor : Colors.grey),
+                          const SizedBox(width: 4),
+                          Text(
+                            _roleLabel(emp.role),
+                            style: TextStyle(
+                              color: emp.actif ? roleColor : Colors.grey.shade700,
+                              fontWeight: FontWeight.w800,
+                              fontSize: 11.5,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+
+          const SizedBox(height: 12),
+
+          // Encadré infos de contact & activité
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+            decoration: BoxDecoration(
+              color: const Color(0xFFF6F9F6),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Column(
+              children: [
+                Row(
+                  children: [
+                    Icon(Icons.phone_outlined, size: 15, color: Colors.grey.shade700),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        emp.telephone,
+                        style: const TextStyle(fontSize: 12.8, fontWeight: FontWeight.w600),
+                      ),
+                    ),
+                    Icon(Icons.access_time_rounded, size: 14, color: Colors.grey.shade600),
+                    const SizedBox(width: 4),
+                    Text(
+                      emp.lastLogin,
+                      style: TextStyle(fontSize: 11.5, color: Colors.grey.shade600),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                Row(
+                  children: [
+                    Icon(Icons.mail_outline_rounded, size: 15, color: Colors.grey.shade600),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        emp.email,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+
+          const SizedBox(height: 12),
+
+          // Actions douces en pilules
+          Row(
+            children: [
+              Expanded(
+                child: FilledButton.tonalIcon(
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size(0, 40),
+                    backgroundColor: AppTheme.surfaceTint,
+                    foregroundColor: AppTheme.primaryGreen,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  ),
+                  onPressed: () => _openEditEmployeSheet(emp),
+                  icon: const Icon(Icons.edit_outlined, size: 17),
+                  label: const Text('Modifier', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: FilledButton.tonalIcon(
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size(0, 40),
+                    backgroundColor: (emp.actif ? AppTheme.dangerRed : AppTheme.primaryGreen)
+                        .withValues(alpha: 0.12),
+                    foregroundColor: emp.actif ? AppTheme.dangerRed : AppTheme.primaryGreen,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  ),
+                  onPressed: () => _confirmToggleEmploye(emp),
+                  icon: Icon(
+                    emp.actif ? Icons.person_off_outlined : Icons.person_add_outlined,
+                    size: 17,
+                  ),
+                  label: Text(
+                    emp.actif ? 'Désactiver' : 'Réactiver',
+                    style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }
 
   // ===========================================================================
-  // SOUS-ONGLET 2 : JOURNAL D'AUDIT
+  // SOUS-ONGLET 2 : HISTORIQUE DES ACTIONS IMPORTANTES
   // ===========================================================================
   Widget _buildAuditView() {
     final shown = _auditFilter == 'Tout'
@@ -356,19 +553,33 @@ class _OwnerEquipeTabState extends State<OwnerEquipeTab> {
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
       children: [
         Container(
-          padding: const EdgeInsets.all(14),
+          padding: const EdgeInsets.all(15),
           decoration: BoxDecoration(
-            color: const Color(0xFFECEFF1),
-            borderRadius: BorderRadius.circular(14),
+            gradient: const LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [Color(0xFF1E3A5F), Color(0xFF2B547E)],
+            ),
+            borderRadius: BorderRadius.circular(20),
           ),
-          child: Row(
+          child: const Row(
             children: [
-              const Icon(Icons.verified_user_rounded, color: Color(0xFF37474F), size: 24),
-              const SizedBox(width: 10),
+              Icon(Icons.verified_user_rounded, color: Colors.white, size: 28),
+              SizedBox(width: 12),
               Expanded(
-                child: Text(
-                  'Journal immuable des actions sensibles (prix, ajustements de stock, annulations de ventes, gestion d\'équipe).',
-                  style: TextStyle(fontSize: 12.5, color: Colors.grey.shade800),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Historique sécurisé',
+                      style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w800),
+                    ),
+                    SizedBox(height: 2),
+                    Text(
+                      'Toutes les modifications sensibles (prix, stock, annulations, équipe) sont gardées ici.',
+                      style: TextStyle(color: Colors.white70, fontSize: 12.2),
+                    ),
+                  ],
                 ),
               ),
             ],
@@ -379,17 +590,19 @@ class _OwnerEquipeTabState extends State<OwnerEquipeTab> {
         SingleChildScrollView(
           scrollDirection: Axis.horizontal,
           child: Row(
-            children: ['Tout', 'Stocks & Prix', 'Ventes', 'Équipe & Lots'].map((cat) {
+            children: ['Tout', 'Stocks & Prix', 'Ventes', 'Équipe'].map((cat) {
               final sel = _auditFilter == cat;
               return Padding(
                 padding: const EdgeInsets.only(right: 8),
                 child: ChoiceChip(
                   label: Text(cat),
                   selected: sel,
-                  selectedColor: const Color(0xFF37474F),
+                  selectedColor: AppTheme.primaryGreen,
+                  checkmarkColor: Colors.white,
+                  backgroundColor: Colors.white,
                   labelStyle: TextStyle(
                     color: sel ? Colors.white : Colors.grey.shade800,
-                    fontWeight: FontWeight.w600,
+                    fontWeight: FontWeight.w700,
                     fontSize: 12.5,
                   ),
                   onSelected: (_) => setState(() => _auditFilter = cat),
@@ -398,64 +611,72 @@ class _OwnerEquipeTabState extends State<OwnerEquipeTab> {
             }).toList(),
           ),
         ),
-        const SizedBox(height: 10),
+        const SizedBox(height: 12),
 
         for (final a in shown)
-          Card(
+          Container(
             margin: const EdgeInsets.only(bottom: 12),
-            child: Padding(
-              padding: const EdgeInsets.all(14),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      CircleAvatar(
-                        radius: 18,
-                        backgroundColor: a.color.withValues(alpha: 0.14),
-                        child: Icon(a.icon, color: a.color, size: 19),
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: const Color(0xFFE4ECE4)),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(9),
+                      decoration: BoxDecoration(
+                        color: a.color.withValues(alpha: 0.13),
+                        borderRadius: BorderRadius.circular(12),
                       ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(a.action, style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5, color: a.color)),
-                            Text('${a.auteur} • ${a.date}', style: TextStyle(fontSize: 11.5, color: Colors.grey.shade700)),
-                          ],
-                        ),
+                      child: Icon(a.icon, color: a.color, size: 20),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            a.titre,
+                            style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14.5),
+                          ),
+                          Text(
+                            '${a.auteur} • ${a.date}',
+                            style: TextStyle(fontSize: 11.8, color: Colors.grey.shade600),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF6F9F6),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Avant : ${a.ancienneValeur}',
+                        style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        'Après : ${a.nouvelleValeur}',
+                        style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: a.color),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 10),
-                  if (a.ancienneValeur != null)
-                    Container(
-                      width: double.infinity,
-                      margin: const EdgeInsets.only(bottom: 6),
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFFFEBEE),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Text(
-                        'Avant : ${a.ancienneValeur}',
-                        style: const TextStyle(fontSize: 12, color: AppTheme.dangerRed, fontWeight: FontWeight.w600),
-                      ),
-                    ),
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-                    decoration: BoxDecoration(
-                      color: AppTheme.surfaceTint,
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: Text(
-                      'Après : ${a.nouvelleValeur}',
-                      style: const TextStyle(fontSize: 12, color: AppTheme.primaryGreen, fontWeight: FontWeight.w600),
-                    ),
-                  ),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
       ],
@@ -463,96 +684,146 @@ class _OwnerEquipeTabState extends State<OwnerEquipeTab> {
   }
 
   // ===========================================================================
-  // MODALES GESTION EMPLOYES
+  // MODALES CRÉATION / MODIFICATION / DÉSACTIVATION EMPLOYÉ
   // ===========================================================================
   void _openCreateEmployeSheet() {
-    final nomCtrl = TextEditingController();
     final prenomCtrl = TextEditingController();
+    final nomCtrl = TextEditingController();
     final emailCtrl = TextEditingController();
     final telCtrl = TextEditingController();
-    final mdpCtrl = TextEditingController();
+    final passCtrl = TextEditingController(text: 'Ferme@2026!');
     String role = 'AGENT_TERRAIN';
 
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
       ),
       builder: (ctx) => Padding(
-        padding: EdgeInsets.fromLTRB(20, 20, 20, MediaQuery.viewInsetsOf(ctx).bottom + 20),
+        padding: EdgeInsets.fromLTRB(20, 14, 20, MediaQuery.viewInsetsOf(ctx).bottom + 22),
         child: StatefulBuilder(
           builder: (ctx, setModalState) => SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const Text('Créer un compte employé', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
-                const SizedBox(height: 12),
+                Center(
+                  child: Container(
+                    width: 42,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: Colors.grey.shade300,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                const Text('Ajouter un employé', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w900)),
+                const SizedBox(height: 14),
                 Row(
                   children: [
-                    Expanded(child: TextField(controller: prenomCtrl, decoration: const InputDecoration(labelText: 'Prénom'))),
+                    Expanded(
+                      child: TextField(
+                        controller: prenomCtrl,
+                        decoration: const InputDecoration(labelText: 'Prénom'),
+                      ),
+                    ),
                     const SizedBox(width: 10),
-                    Expanded(child: TextField(controller: nomCtrl, decoration: const InputDecoration(labelText: 'Nom'))),
+                    Expanded(
+                      child: TextField(
+                        controller: nomCtrl,
+                        decoration: const InputDecoration(labelText: 'Nom'),
+                      ),
+                    ),
                   ],
-                ),
-                const SizedBox(height: 12),
-                TextField(controller: emailCtrl, keyboardType: TextInputType.emailAddress, decoration: const InputDecoration(labelText: 'Email')),
-                const SizedBox(height: 12),
-                TextField(controller: telCtrl, keyboardType: TextInputType.phone, decoration: const InputDecoration(labelText: 'Téléphone')),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: mdpCtrl,
-                  obscureText: true,
-                  decoration: const InputDecoration(
-                    labelText: 'Mot de passe initial',
-                    helperText: 'Min. 10 car., 1 majuscule, 1 chiffre, 1 caractère spécial',
-                  ),
                 ),
                 const SizedBox(height: 12),
                 DropdownButtonFormField<String>(
                   initialValue: role,
-                  decoration: const InputDecoration(labelText: 'Rôle dans la ferme'),
+                  isExpanded: true,
+                  decoration: const InputDecoration(
+                    labelText: 'Poste dans la ferme',
+                    prefixIcon: Icon(Icons.badge_outlined),
+                  ),
                   items: const [
                     DropdownMenuItem(value: 'CHEF_ELEVAGE', child: Text('Chef d\'Élevage')),
-                    DropdownMenuItem(value: 'AGENT_TERRAIN', child: Text('Agent Terrain (Ouvrier)')),
-                    DropdownMenuItem(value: 'COMMERCIAL', child: Text('Commercial (Vendeur)')),
+                    DropdownMenuItem(value: 'AGENT_TERRAIN', child: Text('Agent de Terrain')),
+                    DropdownMenuItem(value: 'COMMERCIAL', child: Text('Commercial')),
                   ],
                   onChanged: (v) => setModalState(() => role = v ?? role),
                 ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: telCtrl,
+                  keyboardType: TextInputType.phone,
+                  decoration: const InputDecoration(
+                    labelText: 'Téléphone',
+                    prefixIcon: Icon(Icons.phone_outlined),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: emailCtrl,
+                  keyboardType: TextInputType.emailAddress,
+                  decoration: const InputDecoration(
+                    labelText: 'Adresse email de connexion',
+                    prefixIcon: Icon(Icons.mail_outline_rounded),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: passCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'Mot de passe provisoire',
+                    prefixIcon: Icon(Icons.lock_outline_rounded),
+                  ),
+                ),
                 const SizedBox(height: 18),
-                ElevatedButton(
-                  style: ElevatedButton.styleFrom(backgroundColor: AppTheme.infoBlue),
+                FilledButton.icon(
                   onPressed: () {
-                    if (nomCtrl.text.trim().isEmpty || emailCtrl.text.trim().isEmpty) return;
-                    final newEmp = _MockEmploye(
-                      nom: nomCtrl.text.trim(),
-                      prenom: prenomCtrl.text.trim().isEmpty ? 'Employé' : prenomCtrl.text.trim(),
-                      email: emailCtrl.text.trim().toLowerCase(),
-                      telephone: telCtrl.text.trim().isEmpty ? 'Non renseigné' : telCtrl.text.trim(),
-                      role: role,
-                      actif: true,
-                      lastLogin: 'Jamais connecté',
-                    );
+                    if (prenomCtrl.text.trim().isEmpty || nomCtrl.text.trim().isEmpty) return;
+                    final email = emailCtrl.text.trim().isEmpty
+                        ? '${prenomCtrl.text.trim().toLowerCase()}@fermesoleil.com'
+                        : emailCtrl.text.trim();
                     setState(() {
-                      _employes.insert(0, newEmp);
+                      _employes.insert(
+                        0,
+                        _MockEmploye(
+                          nom: nomCtrl.text.trim(),
+                          prenom: prenomCtrl.text.trim(),
+                          email: email,
+                          telephone: telCtrl.text.trim().isEmpty ? 'Non renseigné' : telCtrl.text.trim(),
+                          role: role,
+                          actif: true,
+                          lastLogin: 'Jamais connecté',
+                        ),
+                      );
                       _audits.insert(
                         0,
                         _MockAuditEntry(
-                          action: 'EMPLOYE_CREATED',
-                          categorie: 'Équipe & Lots',
-                          auteur: 'Jean Kouassi (Propriétaire)',
+                          titre: 'Nouvel employé ajouté',
+                          categorie: 'Équipe',
+                          auteur: 'Vous (Propriétaire)',
                           date: 'À l\'instant',
-                          ancienneValeur: null,
-                          nouvelleValeur: '${newEmp.email} (${_roleLabel(newEmp.role)})',
+                          ancienneValeur: '—',
+                          nouvelleValeur: '${prenomCtrl.text.trim()} ${nomCtrl.text.trim()} (${_roleLabel(role)})',
                           color: AppTheme.primaryGreen,
                           icon: Icons.person_add_alt_1_rounded,
                         ),
                       );
                     });
                     Navigator.pop(ctx);
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text('${prenomCtrl.text.trim()} ajouté à l\'équipe !'),
+                        backgroundColor: AppTheme.primaryGreen,
+                        behavior: SnackBarBehavior.floating,
+                      ),
+                    );
                   },
-                  child: const Text('Créer le compte employé'),
+                  icon: const Icon(Icons.check_rounded),
+                  label: const Text('Créer le compte'),
                 ),
               ],
             ),
@@ -563,8 +834,8 @@ class _OwnerEquipeTabState extends State<OwnerEquipeTab> {
   }
 
   void _openEditEmployeSheet(_MockEmploye emp) {
-    final nomCtrl = TextEditingController(text: emp.nom);
     final prenomCtrl = TextEditingController(text: emp.prenom);
+    final nomCtrl = TextEditingController(text: emp.nom);
     final telCtrl = TextEditingController(text: emp.telephone);
     String role = emp.role;
 
@@ -572,17 +843,28 @@ class _OwnerEquipeTabState extends State<OwnerEquipeTab> {
       context: context,
       isScrollControlled: true,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
       ),
       builder: (ctx) => Padding(
-        padding: EdgeInsets.fromLTRB(20, 20, 20, MediaQuery.viewInsetsOf(ctx).bottom + 20),
+        padding: EdgeInsets.fromLTRB(20, 14, 20, MediaQuery.viewInsetsOf(ctx).bottom + 22),
         child: StatefulBuilder(
           builder: (ctx, setModalState) => Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              Center(
+                child: Container(
+                  width: 42,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: Colors.grey.shade300,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 14),
               Text('Modifier • ${emp.prenom} ${emp.nom}', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
-              const SizedBox(height: 12),
+              const SizedBox(height: 14),
               Row(
                 children: [
                   Expanded(child: TextField(controller: prenomCtrl, decoration: const InputDecoration(labelText: 'Prénom'))),
@@ -591,30 +873,45 @@ class _OwnerEquipeTabState extends State<OwnerEquipeTab> {
                 ],
               ),
               const SizedBox(height: 12),
-              TextField(controller: telCtrl, decoration: const InputDecoration(labelText: 'Téléphone')),
+              TextField(controller: telCtrl, keyboardType: TextInputType.phone, decoration: const InputDecoration(labelText: 'Téléphone')),
               const SizedBox(height: 12),
               DropdownButtonFormField<String>(
                 initialValue: role,
-                decoration: const InputDecoration(labelText: 'Rôle'),
+                isExpanded: true,
+                decoration: const InputDecoration(labelText: 'Poste'),
                 items: const [
                   DropdownMenuItem(value: 'CHEF_ELEVAGE', child: Text('Chef d\'Élevage')),
-                  DropdownMenuItem(value: 'AGENT_TERRAIN', child: Text('Agent Terrain')),
+                  DropdownMenuItem(value: 'AGENT_TERRAIN', child: Text('Agent de Terrain')),
                   DropdownMenuItem(value: 'COMMERCIAL', child: Text('Commercial')),
                 ],
                 onChanged: (v) => setModalState(() => role = v ?? role),
               ),
               const SizedBox(height: 18),
-              ElevatedButton(
+              FilledButton(
                 onPressed: () {
+                  final oldRole = _roleLabel(emp.role);
                   setState(() {
                     emp.prenom = prenomCtrl.text.trim();
                     emp.nom = nomCtrl.text.trim();
                     emp.telephone = telCtrl.text.trim();
                     emp.role = role;
+                    _audits.insert(
+                      0,
+                      _MockAuditEntry(
+                        titre: 'Fiche employé modifiée',
+                        categorie: 'Équipe',
+                        auteur: 'Vous (Propriétaire)',
+                        date: 'À l\'instant',
+                        ancienneValeur: '${emp.prenom} ${emp.nom} ($oldRole)',
+                        nouvelleValeur: '${emp.prenom} ${emp.nom} (${_roleLabel(role)})',
+                        color: AppTheme.infoBlue,
+                        icon: Icons.edit_rounded,
+                      ),
+                    );
                   });
                   Navigator.pop(ctx);
                 },
-                child: const Text('Enregistrer les modifications'),
+                child: const Text('Enregistrer'),
               ),
             ],
           ),
@@ -624,55 +921,45 @@ class _OwnerEquipeTabState extends State<OwnerEquipeTab> {
   }
 
   void _confirmToggleEmploye(_MockEmploye emp) {
-    final willDisable = emp.actif;
     showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text(willDisable ? 'Désactiver ${emp.prenom} ?' : 'Réactiver ${emp.prenom} ?'),
+        title: Text(emp.actif ? 'Désactiver ${emp.prenom} ?' : 'Réactiver ${emp.prenom} ?'),
         content: Text(
-          willDisable
-              ? 'Ses sessions actives (JWT & Refresh Token) seront immédiatement révoquées et l\'action sera inscrite dans le journal d\'audit.'
-              : 'L\'employé pourra à nouveau se connecter sur cette ferme.',
+          emp.actif
+              ? '${emp.prenom} ${emp.nom} ne pourra plus se connecter à l\'application de la ferme.'
+              : '${emp.prenom} ${emp.nom} retrouvera son accès à l\'application.',
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Annuler')),
           FilledButton(
             style: FilledButton.styleFrom(
-              backgroundColor: willDisable ? AppTheme.dangerRed : AppTheme.primaryGreen,
+              backgroundColor: emp.actif ? AppTheme.dangerRed : AppTheme.primaryGreen,
             ),
             onPressed: () {
               setState(() {
-                emp.actif = !willDisable;
+                emp.actif = !emp.actif;
                 _audits.insert(
                   0,
                   _MockAuditEntry(
-                    action: willDisable ? 'EMPLOYE_DEACTIVATED' : 'EMPLOYE_ACTIVATED',
-                    categorie: 'Équipe & Lots',
-                    auteur: 'Jean Kouassi (Propriétaire)',
+                    titre: emp.actif ? 'Compte employé réactivé' : 'Compte employé désactivé',
+                    categorie: 'Équipe',
+                    auteur: 'Vous (Propriétaire)',
                     date: 'À l\'instant',
-                    ancienneValeur: '${emp.email} (actif=$willDisable)',
-                    nouvelleValeur: 'actif=${emp.actif}',
-                    color: willDisable ? AppTheme.dangerRed : AppTheme.primaryGreen,
-                    icon: willDisable ? Icons.person_off_rounded : Icons.person_add_rounded,
+                    ancienneValeur: emp.actif ? 'Désactivé' : 'Actif',
+                    nouvelleValeur: '${emp.prenom} ${emp.nom} • ${emp.actif ? "Actif" : "Accès coupé"}',
+                    color: emp.actif ? AppTheme.primaryGreen : AppTheme.dangerRed,
+                    icon: emp.actif ? Icons.person_add_rounded : Icons.person_off_rounded,
                   ),
                 );
               });
               Navigator.pop(ctx);
             },
-            child: Text(willDisable ? 'Désactiver' : 'Réactiver'),
+            child: Text(emp.actif ? 'Désactiver' : 'Réactiver'),
           ),
         ],
       ),
     );
-  }
-
-  Color _roleColor(String role) {
-    return switch (role) {
-      'CHEF_ELEVAGE' => AppTheme.infoBlue,
-      'AGENT_TERRAIN' => AppTheme.accentAmber,
-      'COMMERCIAL' => AppTheme.purpleCommercial,
-      _ => AppTheme.primaryGreen,
-    };
   }
 
   String _roleLabel(String role) {
@@ -682,6 +969,99 @@ class _OwnerEquipeTabState extends State<OwnerEquipeTab> {
       'COMMERCIAL' => 'Commercial',
       _ => role,
     };
+  }
+
+  Color _roleColor(String role) {
+    return switch (role) {
+      'CHEF_ELEVAGE' => AppTheme.primaryGreen,
+      'AGENT_TERRAIN' => AppTheme.infoBlue,
+      'COMMERCIAL' => AppTheme.purpleCommercial,
+      _ => Colors.grey,
+    };
+  }
+
+  IconData _roleIcon(String role) {
+    return switch (role) {
+      'CHEF_ELEVAGE' => Icons.verified_rounded,
+      'AGENT_TERRAIN' => Icons.egg_outlined,
+      'COMMERCIAL' => Icons.point_of_sale_rounded,
+      _ => Icons.person_outline_rounded,
+    };
+  }
+}
+
+class _TopPillTab extends StatelessWidget {
+  const _TopPillTab({
+    required this.label,
+    required this.icon,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final IconData icon;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(14),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 160),
+        padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 12),
+        decoration: BoxDecoration(
+          color: selected ? AppTheme.primaryGreen : AppTheme.surfaceTint,
+          borderRadius: BorderRadius.circular(14),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(icon, size: 18, color: selected ? Colors.white : AppTheme.primaryGreen),
+            const SizedBox(width: 6),
+            Flexible(
+              child: Text(
+                label,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w800,
+                  color: selected ? Colors.white : AppTheme.primaryGreen,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _HeroRoleCount extends StatelessWidget {
+  const _HeroRoleCount({required this.label, required this.count});
+
+  final String label;
+  final String count;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.15),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(
+        children: [
+          Text(
+            count,
+            style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w900),
+          ),
+          Text(label, style: const TextStyle(color: Colors.white70, fontSize: 11.5)),
+        ],
+      ),
+    );
   }
 }
 
@@ -706,8 +1086,8 @@ class _MockEmploye {
 }
 
 class _MockAuditEntry {
-  _MockAuditEntry({
-    required this.action,
+  const _MockAuditEntry({
+    required this.titre,
     required this.categorie,
     required this.auteur,
     required this.date,
@@ -717,11 +1097,11 @@ class _MockAuditEntry {
     required this.icon,
   });
 
-  final String action;
+  final String titre;
   final String categorie;
   final String auteur;
   final String date;
-  final String? ancienneValeur;
+  final String ancienneValeur;
   final String nouvelleValeur;
   final Color color;
   final IconData icon;
