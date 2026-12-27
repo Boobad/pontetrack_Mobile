@@ -51,6 +51,18 @@ class _LoginScreenState extends State<LoginScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: IconButton.filledTonal(
+                        tooltip: 'Adresse du serveur API',
+                        style: IconButton.styleFrom(
+                          backgroundColor: AppTheme.surfaceTint,
+                          foregroundColor: AppTheme.primaryGreen,
+                        ),
+                        onPressed: () => _showServerConfigDialog(context, authVm),
+                        icon: const Icon(Icons.settings_ethernet_rounded, size: 20),
+                      ),
+                    ),
                     Center(
                       child: Container(
                         width: 112,
@@ -276,7 +288,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 UserRole.proprietaire,
                 Icons.dashboard_rounded,
                 AppTheme.primaryGreen,
-                '5/5 pages prêtes',
+                'Accueil, Poulaillers, Stocks, Ventes, Équipe',
               ),
               _rolePreviewTile(
                 ctx,
@@ -284,7 +296,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 UserRole.agentTerrain,
                 Icons.edit_note_rounded,
                 AppTheme.accentAmber,
-                'Page 1 prête (Saisie rapide < 30s)',
+                'Ramassage guidé 3 étapes, Poulaillers, Envois',
               ),
               _rolePreviewTile(
                 ctx,
@@ -292,7 +304,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 UserRole.chefElevage,
                 Icons.vaccines_rounded,
                 AppTheme.infoBlue,
-                'Prochain espace',
+                'Accueil, Bandes, Ramassages, Vaccins, Stocks & Mélanges',
               ),
               _rolePreviewTile(
                 ctx,
@@ -300,13 +312,65 @@ class _LoginScreenState extends State<LoginScreen> {
                 UserRole.commercial,
                 Icons.point_of_sale_rounded,
                 AppTheme.purpleCommercial,
-                'Prochain espace',
+                'Ventes alvéoles, Clients, Impayés, Stock Œufs',
               ),
             ],
           ),
         ),
       ),
     );
+  }
+
+  Future<void> _showServerConfigDialog(BuildContext context, AuthViewModel authVm) async {
+    final currentUrl = await authVm.getServerUrl();
+    if (!context.mounted) return;
+    final ctrl = TextEditingController(text: currentUrl);
+
+    final saved = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Adresse du serveur API'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Émulateur Android : http://10.0.2.2:8080\nTéléphone Wi-Fi : http://192.168.x.x:8080',
+              style: TextStyle(fontSize: 12.5, color: Colors.grey.shade700),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: ctrl,
+              keyboardType: TextInputType.url,
+              decoration: const InputDecoration(
+                labelText: 'URL du serveur Spring Boot',
+                hintText: 'http://10.0.2.2:8080',
+                prefixIcon: Icon(Icons.dns_outlined),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Annuler')),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, ctrl.text.trim()),
+            child: const Text('Enregistrer'),
+          ),
+        ],
+      ),
+    );
+
+    if (saved != null && saved.isNotEmpty && context.mounted) {
+      await authVm.updateServerUrl(saved);
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Serveur API configuré : $saved'),
+          backgroundColor: AppTheme.primaryGreen,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    }
   }
 
   Widget _rolePreviewTile(

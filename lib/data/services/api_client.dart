@@ -95,6 +95,22 @@ class ApiClient {
 
   Dio get dio => _dio;
 
+  String get currentBaseUrl => _dio.options.baseUrl;
+
+  Future<void> loadSavedBaseUrl() async {
+    final saved = await _tokenStorage.getServerUrl();
+    if (saved != null && saved.isNotEmpty) {
+      setBaseUrl(saved);
+    }
+  }
+
+  void setBaseUrl(String url) {
+    final cleaned = url.trim().replaceAll(RegExp(r'/+$'), '');
+    if (cleaned.isEmpty) return;
+    _dio.options.baseUrl = cleaned;
+    _refreshDio.options.baseUrl = cleaned;
+  }
+
   Future<bool> _tryRefreshToken() async {
     if (_refreshCompleter != null) {
       return _refreshCompleter!.future;

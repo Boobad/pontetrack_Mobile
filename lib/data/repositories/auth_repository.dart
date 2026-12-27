@@ -104,6 +104,37 @@ class AuthRepository {
 
   Future<void> saveActiveFermeId(int fermeId) => _tokenStorage.saveActiveFermeId(fermeId);
 
+  Future<String> getServerUrl() async {
+    await _apiClient.loadSavedBaseUrl();
+    return _apiClient.currentBaseUrl;
+  }
+
+  Future<void> updateServerUrl(String url) async {
+    final cleaned = url.trim().replaceAll(RegExp(r'/+$'), '');
+    if (cleaned.isEmpty) return;
+    await _tokenStorage.saveServerUrl(cleaned);
+    _apiClient.setBaseUrl(cleaned);
+  }
+
+  Future<void> changePassword({
+    required String ancienMotDePasse,
+    required String nouveauMotDePasse,
+  }) async {
+    try {
+      await _apiClient.dio.post<void>(
+        '/api/auth/change-password',
+        data: {
+          'ancienMotDePasse': ancienMotDePasse,
+          'nouveauMotDePasse': nouveauMotDePasse,
+        },
+      );
+      await _tokenStorage.clearAll();
+      await _localDb.clearCacheForLogout();
+    } catch (e) {
+      throw ApiClient.parseError(e);
+    }
+  }
+
   Future<void> logout({bool allDevices = false}) async {
     try {
       if (allDevices) {

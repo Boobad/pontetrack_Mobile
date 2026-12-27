@@ -29,12 +29,17 @@ class AuthViewModel extends ChangeNotifier {
   bool _isLoading = false;
   bool get isLoading => _isLoading;
 
+  bool _isPreviewMode = false;
+  bool get isPreviewMode => _isPreviewMode;
+
   String? _errorMessage;
   String? get errorMessage => _errorMessage;
 
   Future<void> initialize() async {
     _status = AuthStatus.initializing;
     notifyListeners();
+
+    await _authRepository.getServerUrl();
 
     final seenOnboarding = await _authRepository.hasSeenOnboarding();
     if (!seenOnboarding) {
@@ -84,6 +89,7 @@ class AuthViewModel extends ChangeNotifier {
       fermes: role == UserRole.proprietaire ? demoFermes : [demoFermes.first],
     );
     _activeFerme = demoFermes.first;
+    _isPreviewMode = true;
     _errorMessage = null;
     _status = AuthStatus.authenticated;
     notifyListeners();
@@ -131,6 +137,7 @@ class AuthViewModel extends ChangeNotifier {
         email: email,
         motDePasse: motDePasse,
       );
+      _isPreviewMode = false;
       _user = profile;
       if (profile.fermes.length == 1) {
         _activeFerme = profile.fermes.first;
@@ -157,14 +164,45 @@ class AuthViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<String> getServerUrl() => _authRepository.getServerUrl();
+
+  Future<void> updateServerUrl(String url) => _authRepository.updateServerUrl(url);
+
+  Future<String?> changePassword({
+    required String ancienMotDePasse,
+    required String nouveauMotDePasse,
+  }) async {
+    if (_isPreviewMode) {
+      return 'Indisponible en mode aperçu UI. Connectez-vous au serveur.';
+    }
+    try {
+      await _authRepository.changePassword(
+        ancienMotDePasse: ancienMotDePasse,
+        nouveauMotDePasse: nouveauMotDePasse,
+      );
+      _user = null;
+      _activeFerme = null;
+      _isPreviewMode = false;
+      _errorMessage = null;
+      _status = AuthStatus.unauthenticated;
+      notifyListeners();
+      return null;
+    } on ApiFailure catch (e) {
+      return e.message;
+    }
+  }
+
   Future<void> logout({bool allDevices = false}) async {
     _isLoading = true;
     notifyListeners();
     try {
-      await _authRepository.logout(allDevices: allDevices);
+      if (!_isPreviewMode) {
+        await _authRepository.logout(allDevices: allDevices);
+      }
     } finally {
       _user = null;
       _activeFerme = null;
+      _isPreviewMode = false;
       _errorMessage = null;
       _isLoading = false;
       _status = AuthStatus.unauthenticated;

@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/widgets/success_popup.dart';
 import '../../../../data/services/connectivity_service.dart';
 import '../../../../data/services/local_db_service.dart';
 import '../../../../domain/models/auth_models.dart';
@@ -133,6 +134,12 @@ class _RoleHomeShellState extends State<RoleHomeShell> {
               tooltip: 'Changer de ferme',
               icon: const Icon(Icons.swap_horiz_rounded),
               onPressed: () => _showFarmSwitcher(context, authVm),
+            ),
+          if (!authVm.isPreviewMode)
+            IconButton(
+              tooltip: 'Changer mon mot de passe',
+              icon: const Icon(Icons.key_rounded),
+              onPressed: () => _showChangePasswordSheet(context, authVm),
             ),
           IconButton(
             tooltip: 'Déconnexion',
@@ -316,6 +323,133 @@ class _RoleHomeShellState extends State<RoleHomeShell> {
         ),
       ),
     );
+  }
+
+  Future<void> _showChangePasswordSheet(BuildContext context, AuthViewModel authVm) async {
+    final oldCtrl = TextEditingController();
+    final newCtrl = TextEditingController();
+    final confirmCtrl = TextEditingController();
+    String? errorMsg;
+    bool loading = false;
+
+    final changed = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setModalState) => SafeArea(
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(
+              20,
+              16,
+              20,
+              MediaQuery.viewInsetsOf(ctx).bottom + 24,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Text(
+                  'Changer mon mot de passe',
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+                ),
+                const SizedBox(height: 12),
+                if (errorMsg != null) ...[
+                  Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: Colors.red.shade50,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Text(
+                      errorMsg!,
+                      style: const TextStyle(color: AppTheme.dangerRed, fontSize: 13),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                ],
+                TextField(
+                  controller: oldCtrl,
+                  obscureText: true,
+                  decoration: const InputDecoration(
+                    labelText: 'Ancien mot de passe',
+                    prefixIcon: Icon(Icons.lock_outline_rounded),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: newCtrl,
+                  obscureText: true,
+                  decoration: const InputDecoration(
+                    labelText: 'Nouveau mot de passe (min. 8 car.)',
+                    prefixIcon: Icon(Icons.vpn_key_outlined),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: confirmCtrl,
+                  obscureText: true,
+                  decoration: const InputDecoration(
+                    labelText: 'Confirmer le nouveau mot de passe',
+                    prefixIcon: Icon(Icons.check_circle_outline_rounded),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                FilledButton(
+                  onPressed: loading
+                      ? null
+                      : () async {
+                          if (newCtrl.text.length < 8) {
+                            setModalState(() => errorMsg = 'Minimum 8 caractères requis.');
+                            return;
+                          }
+                          if (newCtrl.text != confirmCtrl.text) {
+                            setModalState(() => errorMsg = 'Les deux mots de passe ne correspondent pas.');
+                            return;
+                          }
+                          setModalState(() {
+                            loading = true;
+                            errorMsg = null;
+                          });
+                          final err = await authVm.changePassword(
+                            ancienMotDePasse: oldCtrl.text,
+                            nouveauMotDePasse: newCtrl.text,
+                          );
+                          if (!ctx.mounted) return;
+                          if (err != null) {
+                            setModalState(() {
+                              loading = false;
+                              errorMsg = err;
+                            });
+                          } else {
+                            Navigator.pop(ctx, true);
+                          }
+                        },
+                  child: loading
+                      ? const SizedBox(
+                          height: 20,
+                          width: 20,
+                          child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                        )
+                      : const Text('Enregistrer le mot de passe'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+
+    if (changed == true && context.mounted) {
+      await showSuccessPopup(
+        context,
+        title: 'Mot de passe modifié !',
+        subtitle: 'Veuillez vous reconnecter avec votre nouveau mot de passe.',
+        icon: Icons.verified_user_rounded,
+      );
+    }
   }
 
   Future<void> _confirmLogout(BuildContext context, AuthViewModel authVm) async {
