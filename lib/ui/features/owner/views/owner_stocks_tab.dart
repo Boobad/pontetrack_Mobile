@@ -150,7 +150,7 @@ class _OwnerStocksTabState extends State<OwnerStocksTab> {
                   ),
                   ButtonSegment(
                     value: 2,
-                    label: Text(nonLues > 0 ? 'Santé ($nonLues)' : 'Santé'),
+                    label: Text(nonLues > 0 ? 'Vaccins ($nonLues)' : 'Vaccins'),
                     icon: const Icon(Icons.vaccines_rounded, size: 18),
                   ),
                 ],
@@ -206,7 +206,6 @@ class _OwnerStocksTabState extends State<OwnerStocksTab> {
     final comm = _stocksOeufs.first;
     final alv = comm.unites ~/ 30;
     final reste = comm.unites % 30;
-    final cartons = comm.unites ~/ 360;
     final valeurEstimee = alv * comm.prixAlveole;
 
     return ListView(
@@ -250,7 +249,7 @@ class _OwnerStocksTabState extends State<OwnerStocksTab> {
               ),
               const SizedBox(height: 4),
               Text(
-                '${comm.unites} œufs • $cartons cartons (12 alv.) • Valeur ≈ ${_formatFcfa(valeurEstimee)}',
+                '${comm.unites} œufs • Valeur ≈ ${_formatFcfa(valeurEstimee)}',
                 style: const TextStyle(color: Colors.white, fontSize: 12.5, fontWeight: FontWeight.w500),
               ),
             ],
@@ -259,7 +258,7 @@ class _OwnerStocksTabState extends State<OwnerStocksTab> {
         const SizedBox(height: 16),
 
         const Text(
-          'Catégories & Tarifs de vente',
+          'Stock d\'œufs & Prix de l\'alvéole',
           style: TextStyle(fontSize: 16.5, fontWeight: FontWeight.w800),
         ),
         const SizedBox(height: 10),
@@ -272,7 +271,6 @@ class _OwnerStocksTabState extends State<OwnerStocksTab> {
   Widget _buildStockOeufCard(_MockStockOeuf s) {
     final alv = s.unites ~/ 30;
     final reste = s.unites % 30;
-    final cartons = s.unites ~/ 360;
 
     return Card(
       margin: const EdgeInsets.only(bottom: 12),
@@ -300,7 +298,7 @@ class _OwnerStocksTabState extends State<OwnerStocksTab> {
                       Text(s.label, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15.5)),
                       const SizedBox(height: 2),
                       Text(
-                        '$alv alv. + $reste u. ($cartons cartons • ${s.unites} œufs)',
+                        '$alv alvéole(s)${reste > 0 ? " + $reste œuf(s)" : ""} (${s.unites} œufs)',
                         style: TextStyle(fontSize: 12.5, color: Colors.grey.shade700),
                       ),
                     ],
@@ -310,18 +308,20 @@ class _OwnerStocksTabState extends State<OwnerStocksTab> {
             ),
             const SizedBox(height: 12),
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
               decoration: BoxDecoration(
                 color: Colors.grey.shade50,
-                borderRadius: BorderRadius.circular(10),
+                borderRadius: BorderRadius.circular(12),
                 border: Border.all(color: Colors.grey.shade200),
               ),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  _PriceChip(label: 'Unité', value: '${s.prixUnite} F'),
-                  _PriceChip(label: 'Alvéole (30)', value: '${s.prixAlveole} F'),
-                  _PriceChip(label: 'Carton', value: s.prixCarton > 0 ? '${s.prixCarton} F' : '—'),
+                  const Text(
+                    'Prix d\'une alvéole (30 œufs)',
+                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                  ),
+                  _PriceChip(label: 'Alvéole', value: '${s.prixAlveole} FCFA'),
                 ],
               ),
             ),
@@ -594,7 +594,7 @@ class _OwnerStocksTabState extends State<OwnerStocksTab> {
         const SizedBox(height: 16),
 
         const Text(
-          'Calendrier sanitaire & Prophylaxie',
+          'Calendrier des Vaccins & Soins',
           style: TextStyle(fontSize: 16.5, fontWeight: FontWeight.w800),
         ),
         const SizedBox(height: 10),
@@ -693,9 +693,7 @@ class _OwnerStocksTabState extends State<OwnerStocksTab> {
   // MODALES INTERACTIVES (TARIFS, CASSE, ACHAT ALIMENT, PROPHYLAXIE)
   // ===========================================================================
   void _openPrixSheet(_MockStockOeuf s) {
-    final uCtrl = TextEditingController(text: '${s.prixUnite}');
     final aCtrl = TextEditingController(text: '${s.prixAlveole}');
-    final cCtrl = TextEditingController(text: '${s.prixCarton}');
 
     showModalBottomSheet<void>(
       context: context,
@@ -709,27 +707,25 @@ class _OwnerStocksTabState extends State<OwnerStocksTab> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text('Tarifs • ${s.label}', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+            Text('Prix de l\'alvéole • ${s.label}', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
             const SizedBox(height: 14),
-            TextField(controller: uCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Prix à l\'unité (FCFA)')),
-            const SizedBox(height: 12),
-            TextField(controller: aCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Prix par alvéole de 30 (FCFA)')),
-            const SizedBox(height: 12),
-            TextField(controller: cCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Prix par carton (FCFA)')),
+            TextField(
+              controller: aCtrl,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(labelText: 'Prix par alvéole de 30 œufs (FCFA)'),
+            ),
             const SizedBox(height: 20),
             ElevatedButton(
               onPressed: () {
                 setState(() {
-                  s.prixUnite = int.tryParse(uCtrl.text) ?? s.prixUnite;
                   s.prixAlveole = int.tryParse(aCtrl.text) ?? s.prixAlveole;
-                  s.prixCarton = int.tryParse(cCtrl.text) ?? s.prixCarton;
                 });
                 Navigator.pop(ctx);
                 ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Tarifs mis à jour (tracé dans le journal d\'audit).')),
+                  const SnackBar(content: Text('Prix de l\'alvéole mis à jour.')),
                 );
               },
-              child: const Text('Enregistrer les tarifs'),
+              child: const Text('Enregistrer le prix'),
             ),
           ],
         ),

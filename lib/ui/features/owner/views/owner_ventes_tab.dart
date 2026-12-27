@@ -51,7 +51,7 @@ class _OwnerVentesTabState extends State<OwnerVentesTab> {
       numeroFacture: 'FAC-20261223-A8F1',
       date: '23/12/2026 10:15',
       clientNom: 'Éts Kouadio Distribution',
-      resumeLignes: '20 cartons • Œufs commercialisables',
+      resumeLignes: '240 alvéoles • Œufs commercialisables',
       montantNet: 570000,
       montantPaye: 300000,
       statut: 'PARTIELLE',
@@ -120,7 +120,7 @@ class _OwnerVentesTabState extends State<OwnerVentesTab> {
                 segments: const [
                   ButtonSegment(value: 0, label: Text('Ventes'), icon: Icon(Icons.receipt_long_rounded, size: 18)),
                   ButtonSegment(value: 1, label: Text('Clients'), icon: Icon(Icons.people_alt_rounded, size: 18)),
-                  ButtonSegment(value: 2, label: Text('Charges'), icon: Icon(Icons.account_balance_wallet_rounded, size: 18)),
+                  ButtonSegment(value: 2, label: Text('Dépenses'), icon: Icon(Icons.account_balance_wallet_rounded, size: 18)),
                 ],
                 selected: {_subTabIndex},
                 onSelectionChanged: (s) => setState(() => _subTabIndex = s.first),
@@ -511,7 +511,7 @@ class _OwnerVentesTabState extends State<OwnerVentesTab> {
                           );
                         },
                         icon: const Icon(Icons.notifications_active_outlined, size: 17),
-                        label: const Text('Relancer la créance', style: TextStyle(fontSize: 13)),
+                        label: const Text('Envoyer un rappel', style: TextStyle(fontSize: 13)),
                       ),
                     ),
                   ],
@@ -548,7 +548,7 @@ class _OwnerVentesTabState extends State<OwnerVentesTab> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Total charges : ${_formatFcfa(total)}',
+                      'Total dépenses : ${_formatFcfa(total)}',
                       style: const TextStyle(
                         fontSize: 17,
                         fontWeight: FontWeight.w800,
@@ -608,7 +608,6 @@ class _OwnerVentesTabState extends State<OwnerVentesTab> {
   // ===========================================================================
   void _openNewVenteSheet() {
     _MockClient selectedClient = _clients.first;
-    String format = 'ALVEOLE_30';
     int qte = 10;
     String mode = 'MOBILE_MONEY';
     final remiseCtrl = TextEditingController(text: '0');
@@ -624,8 +623,8 @@ class _OwnerVentesTabState extends State<OwnerVentesTab> {
         padding: EdgeInsets.fromLTRB(20, 20, 20, MediaQuery.viewInsetsOf(ctx).bottom + 20),
         child: StatefulBuilder(
           builder: (ctx, setModalState) {
-            final prixUnit = format == 'CARTON' ? 29000 : (format == 'ALVEOLE_30' ? 2500 : 100);
-            final brut = prixUnit * qte;
+            const prixAlveole = 2500;
+            final brut = prixAlveole * qte;
             final remise = (int.tryParse(remiseCtrl.text) ?? 0).clamp(0, brut);
             final net = brut - remise;
             final paye = (int.tryParse(payeCtrl.text) ?? 0).clamp(0, net);
@@ -637,49 +636,43 @@ class _OwnerVentesTabState extends State<OwnerVentesTab> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   const Text('Nouvelle vente d\'œufs', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
+                  const SizedBox(height: 4),
+                  Text('Prix : 2 500 FCFA par alvéole (30 œufs)', style: TextStyle(fontSize: 12.5, color: Colors.grey.shade700)),
                   const SizedBox(height: 12),
                   DropdownButtonFormField<_MockClient>(
                     initialValue: selectedClient,
+                    isExpanded: true,
                     decoration: const InputDecoration(labelText: 'Client'),
-                    items: _clients.map((c) => DropdownMenuItem(value: c, child: Text(c.nom))).toList(),
+                    items: _clients
+                        .map((c) => DropdownMenuItem(value: c, child: Text(c.nom, overflow: TextOverflow.ellipsis)))
+                        .toList(),
                     onChanged: (v) {
                       if (v != null) setModalState(() => selectedClient = v);
                     },
                   ),
-                  const SizedBox(height: 12),
-                  DropdownButtonFormField<String>(
-                    initialValue: format,
-                    decoration: const InputDecoration(labelText: 'Format de vente'),
-                    items: const [
-                      DropdownMenuItem(value: 'ALVEOLE_30', child: Text('Alvéole (30 œufs) — 2 500 F')),
-                      DropdownMenuItem(value: 'CARTON', child: Text('Carton (12 alv.) — 29 000 F')),
-                      DropdownMenuItem(value: 'UNITE', child: Text('Unité — 100 F')),
-                    ],
-                    onChanged: (v) {
-                      if (v != null) {
-                        setModalState(() {
-                          format = v;
-                          final newUnit = v == 'CARTON' ? 29000 : (v == 'ALVEOLE_30' ? 2500 : 100);
-                          payeCtrl.text = '${newUnit * qte}';
-                        });
-                      }
-                    },
-                  ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 14),
                   Row(
                     children: [
-                      const Expanded(child: Text('Quantité', style: TextStyle(fontWeight: FontWeight.w700))),
+                      const Expanded(
+                        child: Text('Nombre d\'alvéoles', style: TextStyle(fontWeight: FontWeight.w700)),
+                      ),
                       IconButton.filledTonal(
-                        onPressed: () => setModalState(() => qte = (qte - 1).clamp(1, 500)),
+                        onPressed: () => setModalState(() {
+                          qte = (qte - 1).clamp(1, 500);
+                          payeCtrl.text = mode == 'CREDIT' ? '0' : '${prixAlveole * qte}';
+                        }),
                         icon: const Icon(Icons.remove_rounded),
                       ),
                       SizedBox(
-                        width: 44,
+                        width: 48,
                         child: Text('$qte', textAlign: TextAlign.center, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
                       ),
                       IconButton.filled(
                         style: IconButton.styleFrom(backgroundColor: AppTheme.purpleCommercial),
-                        onPressed: () => setModalState(() => qte++),
+                        onPressed: () => setModalState(() {
+                          qte++;
+                          payeCtrl.text = mode == 'CREDIT' ? '0' : '${prixAlveole * qte}';
+                        }),
                         icon: const Icon(Icons.add_rounded),
                       ),
                     ],
@@ -692,7 +685,7 @@ class _OwnerVentesTabState extends State<OwnerVentesTab> {
                           controller: remiseCtrl,
                           keyboardType: TextInputType.number,
                           onChanged: (_) => setModalState(() {}),
-                          decoration: const InputDecoration(labelText: 'Remise (FCFA)'),
+                          decoration: const InputDecoration(labelText: 'Réduction (FCFA)'),
                         ),
                       ),
                       const SizedBox(width: 12),
@@ -701,7 +694,7 @@ class _OwnerVentesTabState extends State<OwnerVentesTab> {
                           controller: payeCtrl,
                           keyboardType: TextInputType.number,
                           onChanged: (_) => setModalState(() {}),
-                          decoration: const InputDecoration(labelText: 'Payé (FCFA)'),
+                          decoration: const InputDecoration(labelText: 'Argent reçu (FCFA)'),
                         ),
                       ),
                     ],
@@ -715,6 +708,7 @@ class _OwnerVentesTabState extends State<OwnerVentesTab> {
                         label: Text(m.replaceAll('_', ' ')),
                         selected: sel,
                         selectedColor: AppTheme.purpleCommercial,
+                        checkmarkColor: Colors.white,
                         labelStyle: TextStyle(
                           color: sel ? Colors.white : Colors.grey.shade800,
                           fontSize: 11.5,
@@ -722,7 +716,11 @@ class _OwnerVentesTabState extends State<OwnerVentesTab> {
                         ),
                         onSelected: (_) => setModalState(() {
                           mode = m;
-                          if (m == 'CREDIT') payeCtrl.text = '0';
+                          if (m == 'CREDIT') {
+                            payeCtrl.text = '0';
+                          } else {
+                            payeCtrl.text = '$net';
+                          }
                         }),
                       );
                     }).toList(),
@@ -735,7 +733,7 @@ class _OwnerVentesTabState extends State<OwnerVentesTab> {
                       borderRadius: BorderRadius.circular(12),
                     ),
                     child: Text(
-                      'Net : ${_formatFcfa(net)} • Reste crédit : ${_formatFcfa(reste)}',
+                      'Total : ${_formatFcfa(net)} • Reste impayé : ${_formatFcfa(reste)}',
                       textAlign: TextAlign.center,
                       style: const TextStyle(fontWeight: FontWeight.w800, color: AppTheme.purpleCommercial),
                     ),
@@ -752,7 +750,7 @@ class _OwnerVentesTabState extends State<OwnerVentesTab> {
                             numeroFacture: 'FAC-20261223-N${_ventes.length + 10}',
                             date: '23/12/2026',
                             clientNom: selectedClient.nom,
-                            resumeLignes: '$qte × $format • Œufs commercialisables',
+                            resumeLignes: '$qte alvéole(s) • Œufs commercialisables',
                             montantNet: net,
                             montantPaye: paye,
                             statut: statut,
@@ -762,7 +760,7 @@ class _OwnerVentesTabState extends State<OwnerVentesTab> {
                       });
                       Navigator.pop(ctx);
                     },
-                    child: const Text('Valider la vente & Facture'),
+                    child: const Text('Valider la vente'),
                   ),
                 ],
               ),

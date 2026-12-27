@@ -59,7 +59,7 @@ class _OwnerDashboardTabState extends State<OwnerDashboardTab> {
           effectif: '3 842',
           lotsActifs: '3 lots actifs',
           stockOeufs: '148 alv.',
-          stockOeufsSub: '12 cartons + 4 alv.',
+          stockOeufsSub: '4 440 œufs prêts',
           mortalite: '0,24 %',
           mortaliteSub: 'Seuil normal < 1 %',
         ),
@@ -205,7 +205,7 @@ class _OwnerDashboardTabState extends State<OwnerDashboardTab> {
                 onTap: () => widget.onNavigateTab(1),
               ),
               _KpiTile(
-                title: 'Effectif actif',
+                title: 'Poules vivantes',
                 value: d.effectif,
                 subtitle: d.lotsActifs,
                 icon: Icons.egg_rounded,
@@ -214,7 +214,7 @@ class _OwnerDashboardTabState extends State<OwnerDashboardTab> {
                 onTap: () => widget.onNavigateTab(1),
               ),
               _KpiTile(
-                title: 'Stock d\'œufs',
+                title: 'Alvéoles en stock',
                 value: d.stockOeufs,
                 subtitle: d.stockOeufsSub,
                 icon: Icons.inventory_2_rounded,
@@ -223,7 +223,7 @@ class _OwnerDashboardTabState extends State<OwnerDashboardTab> {
                 onTap: () => widget.onNavigateTab(2),
               ),
               _KpiTile(
-                title: 'Mortalité',
+                title: 'Poules mortes',
                 value: d.mortalite,
                 subtitle: d.mortaliteSub,
                 icon: Icons.health_and_safety_rounded,
@@ -292,7 +292,7 @@ class _OwnerDashboardTabState extends State<OwnerDashboardTab> {
               Expanded(
                 child: _QuickActionChip(
                   icon: Icons.add_business_rounded,
-                  label: 'Lots & Relevés',
+                  label: 'Poulaillers',
                   color: AppTheme.primaryGreen,
                   onTap: () => widget.onNavigateTab(1),
                 ),
@@ -301,7 +301,7 @@ class _OwnerDashboardTabState extends State<OwnerDashboardTab> {
               Expanded(
                 child: _QuickActionChip(
                   icon: Icons.sell_rounded,
-                  label: 'Tarifs Œufs',
+                  label: 'Prix Alvéole',
                   color: AppTheme.accentAmber,
                   onTap: () => widget.onNavigateTab(2),
                 ),

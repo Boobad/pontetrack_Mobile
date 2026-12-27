@@ -118,7 +118,7 @@ class _OwnerEquipeTabState extends State<OwnerEquipeTab> {
               child: SegmentedButton<int>(
                 segments: const [
                   ButtonSegment(value: 0, label: Text('Employés'), icon: Icon(Icons.groups_rounded, size: 18)),
-                  ButtonSegment(value: 1, label: Text('Journal d\'Audit'), icon: Icon(Icons.shield_outlined, size: 18)),
+                  ButtonSegment(value: 1, label: Text('Historique'), icon: Icon(Icons.shield_outlined, size: 18)),
                 ],
                 selected: {_subTabIndex},
                 onSelectionChanged: (s) => setState(() => _subTabIndex = s.first),

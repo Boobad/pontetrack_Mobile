@@ -298,7 +298,7 @@ class _ChefDashboardTabState extends State<ChefDashboardTab> {
                     const SizedBox(width: 6),
                     Expanded(
                       child: Text(
-                        'Performance Ponte • ${widget.fermeNom}',
+                        'Ponte de la ferme • ${widget.fermeNom}',
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
                           color: Colors.white70,
@@ -356,15 +356,15 @@ class _ChefDashboardTabState extends State<ChefDashboardTab> {
                   children: [
                     Expanded(
                       child: _HeroMiniStat(
-                        label: 'Effectif actif',
+                        label: 'Poules vivantes',
                         value: d.effectifActif,
-                        sub: '3 lots ouverts',
+                        sub: '3 bandes actives',
                       ),
                     ),
                     const SizedBox(width: 8),
                     Expanded(
                       child: _HeroMiniStat(
-                        label: 'Récolte',
+                        label: 'Ramassage',
                         value: d.productionAlveoles,
                         sub: d.productionOeufsSub,
                       ),
@@ -372,9 +372,9 @@ class _ChefDashboardTabState extends State<ChefDashboardTab> {
                     const SizedBox(width: 8),
                     Expanded(
                       child: _HeroMiniStat(
-                        label: 'IC Aliment',
-                        value: d.indiceConso,
-                        sub: d.alimentTotal,
+                        label: 'Aliment donné',
+                        value: d.alimentTotal,
+                        sub: 'IC ${d.indiceConso}',
                       ),
                     ),
                   ],
@@ -399,8 +399,8 @@ class _ChefDashboardTabState extends State<ChefDashboardTab> {
                       const SizedBox(width: 8),
                       const Expanded(
                         child: Text(
-                          'Passages terrain aujourd\'hui',
-                          style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+                          'Ramassages d\'aujourd\'hui',
+                          style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800),
                         ),
                       ),
                       TextButton(
@@ -410,7 +410,7 @@ class _ChefDashboardTabState extends State<ChefDashboardTab> {
                           minimumSize: Size.zero,
                           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                         ),
-                        child: const Text('Voir relevés'),
+                        child: const Text('Voir tout'),
                       ),
                     ],
                   ),
@@ -450,7 +450,7 @@ class _ChefDashboardTabState extends State<ChefDashboardTab> {
             children: [
               Expanded(
                 child: _TechKpiCard(
-                  title: 'Mortalité',
+                  title: 'Poules mortes',
                   value: d.mortalitePct,
                   subtitle: d.mortaliteSub,
                   icon: Icons.monitor_heart_outlined,
@@ -461,7 +461,7 @@ class _ChefDashboardTabState extends State<ChefDashboardTab> {
               const SizedBox(width: 10),
               Expanded(
                 child: _TechKpiCard(
-                  title: 'Taux de casse',
+                  title: 'Œufs cassés',
                   value: d.tauxCassePct,
                   subtitle: d.tauxCasseSub,
                   icon: Icons.broken_image_outlined,
@@ -487,7 +487,7 @@ class _ChefDashboardTabState extends State<ChefDashboardTab> {
               const SizedBox(width: 10),
               Expanded(
                 child: _TechKpiCard(
-                  title: 'Prophylaxie',
+                  title: 'Vaccins & Soins',
                   value: d.prophylaxieCount,
                   subtitle: d.prophylaxieSub,
                   icon: Icons.vaccines_outlined,
@@ -637,7 +637,7 @@ class _ChefDashboardTabState extends State<ChefDashboardTab> {
             children: [
               const Expanded(
                 child: Text(
-                  'Alertes sanitaires & techniques',
+                  'Alertes importantes',
                   style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
                 ),
               ),
@@ -692,25 +692,25 @@ class _ChefDashboardTabState extends State<ChefDashboardTab> {
             childAspectRatio: 2.35,
             children: [
               _QuickActionBtn(
-                label: 'Gérer les lots',
+                label: 'Mes poulaillers',
                 icon: Icons.egg_outlined,
                 color: AppTheme.primaryGreen,
                 onTap: () => widget.onNavigateTab(1),
               ),
               _QuickActionBtn(
-                label: 'Saisir relevé',
+                label: 'Noter ramassage',
                 icon: Icons.edit_note_rounded,
                 color: AppTheme.infoBlue,
                 onTap: () => widget.onNavigateTab(2),
               ),
               _QuickActionBtn(
-                label: 'Planifier soin',
+                label: 'Vaccins & Soins',
                 icon: Icons.vaccines_outlined,
                 color: AppTheme.dangerRed,
                 onTap: () => widget.onNavigateTab(3),
               ),
               _QuickActionBtn(
-                label: 'Stocks & Tarifs',
+                label: 'Stocks & Prix',
                 icon: Icons.price_change_outlined,
                 color: AppTheme.accentAmber,
                 onTap: () => widget.onNavigateTab(4),

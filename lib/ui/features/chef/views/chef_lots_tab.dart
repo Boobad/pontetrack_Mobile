@@ -143,7 +143,7 @@ class _ChefLotsTabState extends State<ChefLotsTab> {
     return switch (statut) {
       'OCCUPE' => 'Occupé',
       'LIBRE' => 'Libre',
-      'VIDE_SANITAIRE' => 'Vide sanitaire',
+      'VIDE_SANITAIRE' => 'Nettoyage / Repos',
       _ => statut,
     };
   }
@@ -362,23 +362,25 @@ class _ChefLotsTabState extends State<ChefLotsTab> {
                 children: [
                   Expanded(
                     child: OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(minimumSize: const Size(0, 44)),
                       onPressed: () {
                         Navigator.pop(ctx);
                         widget.onNavigateTab(2);
                       },
                       icon: const Icon(Icons.edit_note_rounded, size: 18),
-                      label: const Text('Relevés'),
+                      label: const Text('Ramassages'),
                     ),
                   ),
                   const SizedBox(width: 10),
                   Expanded(
                     child: FilledButton.icon(
+                      style: FilledButton.styleFrom(minimumSize: const Size(0, 44)),
                       onPressed: () {
                         Navigator.pop(ctx);
                         widget.onNavigateTab(3);
                       },
                       icon: const Icon(Icons.vaccines_outlined, size: 18),
-                      label: const Text('Prophylaxie'),
+                      label: const Text('Vaccins'),
                     ),
                   ),
                 ],
@@ -732,7 +734,7 @@ class _ChefLotsTabState extends State<ChefLotsTab> {
             children: [
               Expanded(
                 child: _SubTabPill(
-                  label: 'Lots (${_lots.where((l) => l.phase != 'CLOTURE').length} actifs)',
+                  label: 'Bandes (${_lots.where((l) => l.phase != 'CLOTURE').length} actives)',
                   icon: Icons.egg_outlined,
                   selected: _subTabIndex == 0,
                   onTap: () => setState(() => _subTabIndex = 0),
@@ -741,7 +743,7 @@ class _ChefLotsTabState extends State<ChefLotsTab> {
               const SizedBox(width: 10),
               Expanded(
                 child: _SubTabPill(
-                  label: 'Bâtiments (${_batiments.length})',
+                  label: 'Poulaillers (${_batiments.length})',
                   icon: Icons.home_work_outlined,
                   selected: _subTabIndex == 1,
                   onTap: () => setState(() => _subTabIndex = 1),
@@ -773,11 +775,11 @@ class _ChefLotsTabState extends State<ChefLotsTab> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    '$totalEffectif sujets actifs',
+                    '$totalEffectif poules vivantes',
                     style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
                   ),
                   Text(
-                    '${activeLots.length} bande(s) en production ou démarrage',
+                    '${activeLots.length} bande(s) en cours',
                     style: TextStyle(fontSize: 12.5, color: Colors.grey.shade600),
                   ),
                 ],
@@ -988,7 +990,7 @@ class _LotCard extends StatelessWidget {
               children: [
                 Expanded(
                   child: _MetricTile(
-                    label: 'Effectif',
+                    label: 'Poules',
                     value: '${lot.effectifPresent}',
                     sub: 'Survie ${surviePct.toStringAsFixed(1)}%',
                   ),
@@ -996,7 +998,7 @@ class _LotCard extends StatelessWidget {
                 const SizedBox(width: 8),
                 Expanded(
                   child: _MetricTile(
-                    label: 'Âge / Ponte',
+                    label: 'Ponte / Âge',
                     value: lot.phase == 'DEMARRAGE'
                         ? '${lot.ageSemaines} sem.'
                         : '${lot.tauxPontePct.toStringAsFixed(1)} %',
@@ -1006,7 +1008,7 @@ class _LotCard extends StatelessWidget {
                 const SizedBox(width: 8),
                 Expanded(
                   child: _MetricTile(
-                    label: 'Conso/sujet',
+                    label: 'Aliment/poule',
                     value: '${lot.consoG.toStringAsFixed(0)} g',
                     sub: 'par jour',
                   ),
@@ -1018,9 +1020,10 @@ class _LotCard extends StatelessWidget {
               children: [
                 Expanded(
                   child: OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(minimumSize: const Size(0, 42)),
                     onPressed: onDetail,
                     icon: const Icon(Icons.info_outline_rounded, size: 17),
-                    label: const Text('Fiche technique'),
+                    label: const Text('Détails'),
                   ),
                 ),
                 if (onChangePhase != null) ...[
@@ -1028,12 +1031,13 @@ class _LotCard extends StatelessWidget {
                   Expanded(
                     child: FilledButton.tonalIcon(
                       style: FilledButton.styleFrom(
+                        minimumSize: const Size(0, 42),
                         backgroundColor: AppTheme.surfaceTint,
                         foregroundColor: AppTheme.primaryGreen,
                       ),
                       onPressed: onChangePhase,
                       icon: const Icon(Icons.swap_horiz_rounded, size: 18),
-                      label: const Text('Changer phase'),
+                      label: const Text('Étape ponte'),
                     ),
                   ),
                 ],

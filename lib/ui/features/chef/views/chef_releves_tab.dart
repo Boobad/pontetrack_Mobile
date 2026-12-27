@@ -370,7 +370,7 @@ class _ChefRelevesTabState extends State<ChefRelevesTab> {
                   ),
                   const SizedBox(height: 14),
                   const Text(
-                    'Saisir un relevé (passage)',
+                    'Noter un ramassage',
                     style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
                   ),
                   const SizedBox(height: 14),
@@ -594,7 +594,7 @@ class _ChefRelevesTabState extends State<ChefRelevesTab> {
                         );
                       },
                       icon: const Icon(Icons.save_outlined),
-                      label: const Text('Enregistrer le relevé'),
+                      label: const Text('Enregistrer le ramassage'),
                     ),
                   ),
                 ],
@@ -645,10 +645,10 @@ class _ChefRelevesTabState extends State<ChefRelevesTab> {
                 children: [
                   const Expanded(
                     child: Text(
-                      'Cumul récoltes d\'aujourd\'hui',
+                      'Total ramassé aujourd\'hui',
                       style: TextStyle(
                         color: Colors.white,
-                        fontSize: 16,
+                        fontSize: 16.5,
                         fontWeight: FontWeight.w800,
                       ),
                     ),
@@ -692,9 +692,9 @@ class _ChefRelevesTabState extends State<ChefRelevesTab> {
                   const SizedBox(width: 8),
                   Expanded(
                     child: _SummaryMiniBox(
-                      label: 'Pertes',
-                      value: '$totalMortsJour mort(s)',
-                      sub: '$totalCassesJour fêlés',
+                      label: 'Mortes / Cassés',
+                      value: '$totalMortsJour morte(s)',
+                      sub: '$totalCassesJour cassés',
                     ),
                   ),
                 ],
@@ -710,14 +710,14 @@ class _ChefRelevesTabState extends State<ChefRelevesTab> {
           children: [
             const Expanded(
               child: Text(
-                'Journal des passages',
+                'Ramassages du jour',
                 style: TextStyle(fontSize: 16.5, fontWeight: FontWeight.w800),
               ),
             ),
             FilledButton.icon(
               onPressed: _openNewReleveModal,
               icon: const Icon(Icons.add_rounded, size: 18),
-              label: const Text('Saisir relevé'),
+              label: const Text('Noter'),
             ),
           ],
         ),
@@ -747,7 +747,7 @@ class _ChefRelevesTabState extends State<ChefRelevesTab> {
                   ),
                 ),
               FilterChip(
-                label: const Text('Anomalies'),
+                label: const Text('Problèmes'),
                 selected: _onlyAnomalies,
                 selectedColor: AppTheme.dangerRed,
                 checkmarkColor: Colors.white,

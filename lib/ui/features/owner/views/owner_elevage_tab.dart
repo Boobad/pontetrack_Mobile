@@ -168,9 +168,9 @@ class _OwnerElevageTabState extends State<OwnerElevageTab> {
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
               child: SegmentedButton<int>(
                 segments: const [
-                  ButtonSegment(value: 0, label: Text('Lots'), icon: Icon(Icons.egg_rounded, size: 18)),
-                  ButtonSegment(value: 1, label: Text('Bâtiments'), icon: Icon(Icons.warehouse_rounded, size: 18)),
-                  ButtonSegment(value: 2, label: Text('Relevés'), icon: Icon(Icons.edit_note_rounded, size: 18)),
+                  ButtonSegment(value: 0, label: Text('Bandes'), icon: Icon(Icons.egg_rounded, size: 18)),
+                  ButtonSegment(value: 1, label: Text('Poulaillers'), icon: Icon(Icons.warehouse_rounded, size: 18)),
+                  ButtonSegment(value: 2, label: Text('Ramassages'), icon: Icon(Icons.edit_note_rounded, size: 18)),
                 ],
                 selected: {_subTabIndex},
                 onSelectionChanged: (set) => setState(() => _subTabIndex = set.first),

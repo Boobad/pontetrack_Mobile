@@ -242,7 +242,7 @@ class _ChefSanteTabState extends State<ChefSanteTab> {
                   ),
                   const SizedBox(height: 14),
                   const Text(
-                    'Planifier un soin / vaccin',
+                    'Prévoir un vaccin ou soin',
                     style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
                   ),
                   const SizedBox(height: 14),
@@ -691,7 +691,7 @@ class _ChefSanteTabState extends State<ChefSanteTab> {
             children: [
               Expanded(
                 child: _SubTabButton(
-                  label: 'Prophylaxie ($aFaireCount)',
+                  label: 'Vaccins & Soins ($aFaireCount)',
                   icon: Icons.vaccines_outlined,
                   selected: _subTabIndex == 0,
                   onTap: () => setState(() => _subTabIndex = 0),
@@ -753,8 +753,8 @@ class _ChefSanteTabState extends State<ChefSanteTab> {
                 children: [
                   const Expanded(
                     child: Text(
-                      'Calendrier Sanitaire',
-                      style: TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w800),
+                      'Calendrier des Vaccins',
+                      style: TextStyle(color: Colors.white, fontSize: 17.5, fontWeight: FontWeight.w800),
                     ),
                   ),
                   IconButton(
@@ -794,14 +794,14 @@ class _ChefSanteTabState extends State<ChefSanteTab> {
           children: [
             const Expanded(
               child: Text(
-                'Actes & Vaccinations',
+                'Vaccins et soins prévus',
                 style: TextStyle(fontSize: 16.5, fontWeight: FontWeight.w800),
               ),
             ),
             FilledButton.icon(
               onPressed: _openPlanifierModal,
               icon: const Icon(Icons.add_rounded, size: 18),
-              label: const Text('Planifier'),
+              label: const Text('Ajouter'),
             ),
           ],
         ),
@@ -1154,6 +1154,7 @@ class _ActeCard extends StatelessWidget {
                   Expanded(
                     child: OutlinedButton(
                       style: OutlinedButton.styleFrom(
+                        minimumSize: const Size(0, 42),
                         foregroundColor: AppTheme.dangerRed,
                         side: BorderSide(color: AppTheme.dangerRed.withValues(alpha: 0.6)),
                       ),
@@ -1165,9 +1166,10 @@ class _ActeCard extends StatelessWidget {
                   Expanded(
                     flex: 2,
                     child: FilledButton.icon(
+                      style: FilledButton.styleFrom(minimumSize: const Size(0, 42)),
                       onPressed: onExecute,
                       icon: const Icon(Icons.check_circle_outline_rounded, size: 18),
-                      label: const Text('Marquer réalisé'),
+                      label: const Text('C\'est fait ✓'),
                     ),
                   ),
                 ],

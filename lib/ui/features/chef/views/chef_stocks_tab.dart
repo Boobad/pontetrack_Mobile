@@ -1,10 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 import '../../../../core/theme/app_theme.dart';
 
-/// Page 5 du Chef d'Élevage : Stocks Aliments, Stocks d'Œufs & Configuration des Tarifs.
-/// Conformément aux règles métier, le Chef d'Élevage gère les stocks d'aliments,
-/// déclare les casses de stockage et configure les tarifs officiels des œufs
-/// (Unité / Alvéole / Carton) utilisés ensuite par le Commercial.
+/// Page 5 du Chef d'Élevage : Stocks d'Aliments (Prêts + Matières premières + Fabrication de mélanges)
+/// et Stock d'Œufs & Prix de l'alvéole.
 class ChefStocksTab extends StatefulWidget {
   const ChefStocksTab({super.key});
 
@@ -13,23 +11,25 @@ class ChefStocksTab extends StatefulWidget {
 }
 
 class _ChefStocksTabState extends State<ChefStocksTab> {
-  int _subTabIndex = 0; // 0: Aliments, 1: Œufs & Tarifs
+  int _subTabIndex = 0; // 0: Aliments, 1: Œufs & Prix
+  String _alimentFilter = 'Tous'; // Tous | Aliments prêts | Matières premières
 
-  // Stocks d'aliments (démonstration interactive)
+  // Stocks d'aliments prêts & matières premières (démonstration interactive)
   final List<_AlimentStock> _aliments = [
+    // Aliments prêts (donnés directement aux poules)
     _AlimentStock(
       id: 'ALIM-01',
       nom: 'Pondeuse Phase 1',
-      type: 'PONTE_PHASE_1',
+      estMatierePremiere: false,
       stockKg: 420,
       seuilAlerteKg: 500,
       consoJourKg: 280,
-      dernierFournisseur: 'Provenderie du Faso',
+      dernierFournisseur: 'Mélange maison',
     ),
     _AlimentStock(
       id: 'ALIM-02',
       nom: 'Pondeuse Phase 2',
-      type: 'PONTE_PHASE_2',
+      estMatierePremiere: false,
       stockKg: 850,
       seuilAlerteKg: 400,
       consoJourKg: 120,
@@ -38,31 +38,68 @@ class _ChefStocksTabState extends State<ChefStocksTab> {
     _AlimentStock(
       id: 'ALIM-03',
       nom: 'Aliment Démarrage',
-      type: 'DEMARRAGE',
+      estMatierePremiere: false,
       stockKg: 360,
       seuilAlerteKg: 250,
       consoJourKg: 65,
       dernierFournisseur: 'Provenderie du Faso',
     ),
+    // Matières premières (pour fabriquer les mélanges sur place)
+    _AlimentStock(
+      id: 'MP-01',
+      nom: 'Maïs grain',
+      estMatierePremiere: true,
+      stockKg: 2500, // 50 sacs
+      seuilAlerteKg: 1000,
+      consoJourKg: 0,
+      dernierFournisseur: 'Coopérative Bobo',
+    ),
+    _AlimentStock(
+      id: 'MP-02',
+      nom: 'Tourteau de soja',
+      estMatierePremiere: true,
+      stockKg: 900, // 18 sacs
+      seuilAlerteKg: 400,
+      consoJourKg: 0,
+      dernierFournisseur: 'AgroNégoce',
+    ),
+    _AlimentStock(
+      id: 'MP-03',
+      nom: 'Poisson séché (Farine)',
+      estMatierePremiere: true,
+      stockKg: 600, // 12 sacs
+      seuilAlerteKg: 250,
+      consoJourKg: 0,
+      dernierFournisseur: 'Marché Central',
+    ),
+    _AlimentStock(
+      id: 'MP-04',
+      nom: 'Coquilles & Prémix',
+      estMatierePremiere: true,
+      stockKg: 300, // 6 sacs
+      seuilAlerteKg: 100,
+      consoJourKg: 0,
+      dernierFournisseur: 'VétoPlus',
+    ),
   ];
 
   final List<_StockMouvement> _mouvements = [
     const _StockMouvement(
-      libelle: 'Distribution BAT-A (Midi)',
+      libelle: 'Donné au Poulailler Nord A',
       detail: 'Pondeuse Phase 1',
       deltaLabel: '-80 kg',
       dateLabel: 'Aujourd\'hui • 13:12',
       isEntree: false,
     ),
     const _StockMouvement(
-      libelle: 'Réception sacs 50 kg',
-      detail: 'Pondeuse Phase 2 • AgroFeed Pro',
-      deltaLabel: '+500 kg',
+      libelle: 'Achat 50 sacs de Maïs grain',
+      detail: 'Matière première • Coopérative Bobo',
+      deltaLabel: '+2 500 kg',
       dateLabel: 'Hier • 15:40',
       isEntree: true,
     ),
     const _StockMouvement(
-      libelle: 'Distribution BAT-C (Matin)',
+      libelle: 'Donné à la Poussinière C',
       detail: 'Aliment Démarrage',
       deltaLabel: '-65 kg',
       dateLabel: 'Aujourd\'hui • 08:04',
@@ -70,15 +107,26 @@ class _ChefStocksTabState extends State<ChefStocksTab> {
     ),
   ];
 
-  // Stock d'œufs & tarifs officiels
-  int _oeufsCommercialisables = 4440; // 148 alvéoles = 12 cartons + 4 alvéoles
+  // Stock d'œufs & prix officiel de l'alvéole (30 œufs)
+  int _oeufsCommercialisables = 4440; // 148 alvéoles
   final int _oeufsPetits = 112;
   final int _oeufsSales = 48;
   int _oeufsCassesMois = 86;
-
-  int _prixUnite = 100;
   int _prixAlveole = 2500;
-  int _prixCarton = 29000;
+
+  List<_AlimentStock> get _alimentsPrets =>
+      _aliments.where((a) => !a.estMatierePremiere).toList();
+
+  List<_AlimentStock> get _matieresPremieres =>
+      _aliments.where((a) => a.estMatierePremiere).toList();
+
+  List<_AlimentStock> get _filteredAliments {
+    return switch (_alimentFilter) {
+      'Aliments prêts' => _alimentsPrets,
+      'Matières premières' => _matieresPremieres,
+      _ => _aliments,
+    };
+  }
 
   static String _formatFcfa(int amount) {
     final str = amount.toString();
@@ -91,6 +139,493 @@ class _ChefStocksTabState extends State<ChefStocksTab> {
       }
     }
     return '${buf.toString()} FCFA';
+  }
+
+  /// Modal "Faire un mélange" : permet de choisir un aliment existant OU d'écrire un nouveau nom,
+  /// de sélectionner les matières premières du stock (boutons +/- ou saisie directe),
+  /// et d'ajouter des ingrédients supplémentaires librement !
+  void _openFabriquerMelangeModal() {
+    final prets = _alimentsPrets;
+    final mps = _matieresPremieres;
+
+    bool useNewTargetName = prets.isEmpty;
+    String? targetAlimentId = prets.isNotEmpty ? prets.first.id : null;
+    final newTargetNameCtrl = TextEditingController();
+    final extraNameCtrl = TextEditingController();
+    final extraKgCtrl = TextEditingController(text: '25');
+    bool showAddExtraForm = false;
+
+    final Map<String, double> selectedKg = {
+      for (final mp in mps) mp.id: 0.0,
+    };
+    if (selectedKg.containsKey('MP-01')) selectedKg['MP-01'] = 200;
+    if (selectedKg.containsKey('MP-02')) selectedKg['MP-02'] = 100;
+    if (selectedKg.containsKey('MP-03')) selectedKg['MP-03'] = 50;
+
+    final List<({String nom, double kg})> extraIngredients = [];
+
+    Future<void> editKgDirectly(
+      BuildContext dialogCtx,
+      String nom,
+      double currentKg,
+      ValueChanged<double> onSaved,
+    ) async {
+      final ctrl = TextEditingController(text: currentKg.toStringAsFixed(0));
+      final result = await showDialog<double>(
+        context: dialogCtx,
+        builder: (dCtx) => AlertDialog(
+          title: Text('Quantité • $nom'),
+          content: TextField(
+            controller: ctrl,
+            autofocus: true,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            decoration: const InputDecoration(
+              labelText: 'Quantité à prendre (kg)',
+              hintText: 'Ex : 500 (10 sacs de 50 kg)',
+              suffixText: 'kg',
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dCtx), child: const Text('Annuler')),
+            FilledButton(
+              onPressed: () {
+                final val = double.tryParse(ctrl.text.trim().replaceAll(',', '.'));
+                Navigator.pop(dCtx, val ?? currentKg);
+              },
+              child: const Text('Valider'),
+            ),
+          ],
+        ),
+      );
+      if (result != null) {
+        onSaved(result.clamp(0.0, 100000.0));
+      }
+    }
+
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
+      ),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setModalState) {
+          final mpTotalKg = selectedKg.values.fold<double>(0, (acc, v) => acc + v);
+          final extraTotalKg = extraIngredients.fold<double>(0, (acc, e) => acc + e.kg);
+          final totalMelangeKg = mpTotalKg + extraTotalKg;
+          final hasStockError = mps.any((mp) => (selectedKg[mp.id] ?? 0) > mp.stockKg);
+          final usedIngredientsCount =
+              selectedKg.values.where((v) => v > 0).length + extraIngredients.length;
+          final targetValid = !useNewTargetName
+              ? targetAlimentId != null
+              : newTargetNameCtrl.text.trim().isNotEmpty;
+
+          return SafeArea(
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(
+                20,
+                14,
+                20,
+                MediaQuery.of(ctx).viewInsets.bottom + 24,
+              ),
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Center(
+                      child: Container(
+                        width: 42,
+                        height: 4,
+                        decoration: BoxDecoration(
+                          color: Colors.grey.shade300,
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    const Text(
+                      'Faire un mélange maison',
+                      style: TextStyle(fontSize: 19, fontWeight: FontWeight.w900),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Choisis un aliment déjà enregistré ou écris un nouveau nom, puis sélectionne tes ingrédients.',
+                      style: TextStyle(fontSize: 12.5, color: Colors.grey.shade700),
+                    ),
+                    const SizedBox(height: 14),
+
+                    // Choix : Aliment existant OU écrire un nouveau nom
+                    const Text(
+                      'Aliment obtenu après mélange',
+                      style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800),
+                    ),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        if (prets.isNotEmpty) ...[
+                          Expanded(
+                            child: ChoiceChip(
+                              label: const Center(child: Text('Déjà ajouté')),
+                              selected: !useNewTargetName,
+                              selectedColor: AppTheme.primaryGreen,
+                              checkmarkColor: Colors.white,
+                              backgroundColor: Colors.white,
+                              labelStyle: TextStyle(
+                                color: !useNewTargetName ? Colors.white : Colors.black87,
+                                fontWeight: FontWeight.w700,
+                                fontSize: 12.5,
+                              ),
+                              onSelected: (_) => setModalState(() => useNewTargetName = false),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                        ],
+                        Expanded(
+                          child: ChoiceChip(
+                            label: const Center(child: Text('+ Nouveau nom')),
+                            selected: useNewTargetName,
+                            selectedColor: AppTheme.primaryGreen,
+                            checkmarkColor: Colors.white,
+                            backgroundColor: Colors.white,
+                            labelStyle: TextStyle(
+                              color: useNewTargetName ? Colors.white : Colors.black87,
+                              fontWeight: FontWeight.w700,
+                              fontSize: 12.5,
+                            ),
+                            onSelected: (_) => setModalState(() => useNewTargetName = true),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+
+                    if (!useNewTargetName && prets.isNotEmpty)
+                      DropdownButtonFormField<String>(
+                        initialValue: targetAlimentId,
+                        isExpanded: true,
+                        decoration: const InputDecoration(
+                          labelText: 'Sélectionner l\'aliment',
+                          prefixIcon: Icon(Icons.blender_outlined),
+                        ),
+                        items: prets
+                            .map(
+                              (a) => DropdownMenuItem(
+                                value: a.id,
+                                child: Text(
+                                  '${a.nom} (actuel : ${a.stockKg.toStringAsFixed(0)} kg)',
+                                  overflow: TextOverflow.ellipsis,
+                                  maxLines: 1,
+                                ),
+                              ),
+                            )
+                            .toList(),
+                        onChanged: (v) {
+                          if (v != null) setModalState(() => targetAlimentId = v);
+                        },
+                      )
+                    else
+                      TextField(
+                        controller: newTargetNameCtrl,
+                        onChanged: (_) => setModalState(() {}),
+                        decoration: const InputDecoration(
+                          labelText: 'Nom du nouvel aliment fabriqué',
+                          hintText: 'Ex : Mélange Pondeuse Spécial Maison',
+                          prefixIcon: Icon(Icons.edit_note_rounded),
+                        ),
+                      ),
+
+                    const SizedBox(height: 16),
+                    const Text(
+                      'Ingrédients du stock (touche les kg pour taper)',
+                      style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800),
+                    ),
+                    const SizedBox(height: 8),
+
+                    for (final mp in mps) ...[
+                      _IngredientMixRow(
+                        nom: mp.nom,
+                        stockDispoKg: mp.stockKg,
+                        selectedKg: selectedKg[mp.id] ?? 0,
+                        onTapDirectInput: () => editKgDirectly(
+                          ctx,
+                          mp.nom,
+                          selectedKg[mp.id] ?? 0,
+                          (v) => setModalState(() => selectedKg[mp.id] = v),
+                        ),
+                        onChanged: (nextKg) {
+                          setModalState(() {
+                            selectedKg[mp.id] = nextKg.clamp(0.0, 100000.0);
+                          });
+                        },
+                      ),
+                      const SizedBox(height: 8),
+                    ],
+
+                    // Ingrédients supplémentaires ajoutés librement
+                    if (extraIngredients.isNotEmpty) ...[
+                      const SizedBox(height: 4),
+                      const Text(
+                        'Ingrédients supplémentaires',
+                        style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800),
+                      ),
+                      const SizedBox(height: 6),
+                      for (var i = 0; i < extraIngredients.length; i++)
+                        Container(
+                          margin: const EdgeInsets.only(bottom: 6),
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                          decoration: BoxDecoration(
+                            color: AppTheme.infoBlue.withValues(alpha: 0.08),
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: AppTheme.infoBlue.withValues(alpha: 0.25)),
+                          ),
+                          child: Row(
+                            children: [
+                              const Icon(Icons.add_circle_outline_rounded, size: 18, color: AppTheme.infoBlue),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  extraIngredients[i].nom,
+                                  style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
+                                ),
+                              ),
+                              Text(
+                                '+${extraIngredients[i].kg.toStringAsFixed(0)} kg',
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w900,
+                                  color: AppTheme.infoBlue,
+                                ),
+                              ),
+                              const SizedBox(width: 4),
+                              InkWell(
+                                onTap: () => setModalState(() => extraIngredients.removeAt(i)),
+                                child: const Icon(Icons.close_rounded, size: 18, color: AppTheme.dangerRed),
+                              ),
+                            ],
+                          ),
+                        ),
+                    ],
+
+                    const SizedBox(height: 6),
+                    if (!showAddExtraForm)
+                      SizedBox(
+                        width: double.infinity,
+                        child: OutlinedButton.icon(
+                          style: OutlinedButton.styleFrom(
+                            minimumSize: const Size(0, 42),
+                            foregroundColor: AppTheme.infoBlue,
+                            side: BorderSide(color: AppTheme.infoBlue.withValues(alpha: 0.5)),
+                          ),
+                          onPressed: () => setModalState(() => showAddExtraForm = true),
+                          icon: const Icon(Icons.add_rounded, size: 18),
+                          label: const Text('Ajouter un ingrédient supplémentaire'),
+                        ),
+                      )
+                    else
+                      Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(color: AppTheme.infoBlue.withValues(alpha: 0.4)),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              'Nouvel ingrédient / supplément',
+                              style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800),
+                            ),
+                            const SizedBox(height: 8),
+                            TextField(
+                              controller: extraNameCtrl,
+                              decoration: const InputDecoration(
+                                labelText: 'Nom (ex : Son de riz, Sel, Calcaire...)',
+                                isDense: true,
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: TextField(
+                                    controller: extraKgCtrl,
+                                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                                    decoration: const InputDecoration(
+                                      labelText: 'Quantité (kg)',
+                                      isDense: true,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                TextButton(
+                                  onPressed: () => setModalState(() => showAddExtraForm = false),
+                                  child: const Text('Annuler'),
+                                ),
+                                FilledButton(
+                                  style: FilledButton.styleFrom(
+                                    backgroundColor: AppTheme.infoBlue,
+                                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                                  ),
+                                  onPressed: () {
+                                    final nom = extraNameCtrl.text.trim();
+                                    final kg = double.tryParse(
+                                          extraKgCtrl.text.trim().replaceAll(',', '.'),
+                                        ) ??
+                                        0;
+                                    if (nom.isEmpty || kg <= 0) return;
+                                    setModalState(() {
+                                      extraIngredients.add((nom: nom, kg: kg));
+                                      extraNameCtrl.clear();
+                                      extraKgCtrl.text = '25';
+                                      showAddExtraForm = false;
+                                    });
+                                  },
+                                  child: const Text('Ajouter'),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+
+                    const SizedBox(height: 12),
+
+                    // Récapitulatif total fabriqué
+                    Container(
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: hasStockError
+                            ? AppTheme.dangerRed.withValues(alpha: 0.08)
+                            : AppTheme.surfaceTint,
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(
+                            hasStockError ? Icons.error_outline_rounded : Icons.blender_rounded,
+                            color: hasStockError ? AppTheme.dangerRed : AppTheme.primaryGreen,
+                            size: 26,
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  hasStockError
+                                      ? 'Stock insuffisant sur un ingrédient !'
+                                      : 'Mélange obtenu ($usedIngredientsCount ingrédient(s))',
+                                  style: TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: hasStockError ? AppTheme.dangerRed : Colors.grey.shade800,
+                                  ),
+                                ),
+                                Text(
+                                  '+ ${totalMelangeKg.toStringAsFixed(0)} kg  (${(totalMelangeKg / 50).toStringAsFixed(1)} sacs)',
+                                  style: TextStyle(
+                                    fontSize: 18,
+                                    fontWeight: FontWeight.w900,
+                                    color: hasStockError ? AppTheme.dangerRed : AppTheme.primaryGreen,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+
+                    const SizedBox(height: 16),
+                    SizedBox(
+                      width: double.infinity,
+                      child: FilledButton.icon(
+                        onPressed: (totalMelangeKg <= 0 || hasStockError || !targetValid)
+                            ? null
+                            : () {
+                                final resumeParts = <String>[];
+                                late String targetNom;
+
+                                setState(() {
+                                  // 1. Déduire chaque matière première du stock
+                                  for (final mp in mps) {
+                                    final used = selectedKg[mp.id] ?? 0;
+                                    if (used > 0) {
+                                      final mpIdx = _aliments.indexWhere((a) => a.id == mp.id);
+                                      if (mpIdx != -1) {
+                                        _aliments[mpIdx] = _aliments[mpIdx].copyWith(
+                                          stockKg: (_aliments[mpIdx].stockKg - used).clamp(0, 9999999),
+                                        );
+                                      }
+                                      resumeParts.add('${mp.nom} -${used.toStringAsFixed(0)} kg');
+                                    }
+                                  }
+                                  for (final extra in extraIngredients) {
+                                    resumeParts.add('${extra.nom} (${extra.kg.toStringAsFixed(0)} kg)');
+                                  }
+
+                                  // 2. Créditer l'aliment existant OU créer le nouvel aliment
+                                  if (useNewTargetName) {
+                                    targetNom = newTargetNameCtrl.text.trim();
+                                    _aliments.insert(
+                                      0,
+                                      _AlimentStock(
+                                        id: 'ALIM-${_aliments.length + 1}',
+                                        nom: targetNom,
+                                        estMatierePremiere: false,
+                                        stockKg: totalMelangeKg,
+                                        seuilAlerteKg: 300,
+                                        consoJourKg: 100,
+                                        dernierFournisseur: 'Mélange maison',
+                                      ),
+                                    );
+                                  } else {
+                                    final targetIdx =
+                                        _aliments.indexWhere((a) => a.id == targetAlimentId);
+                                    targetNom = _aliments[targetIdx].nom;
+                                    _aliments[targetIdx] = _aliments[targetIdx].copyWith(
+                                      stockKg: _aliments[targetIdx].stockKg + totalMelangeKg,
+                                      dernierFournisseur: 'Mélange maison',
+                                    );
+                                  }
+
+                                  // 3. Tracer dans l'historique des mouvements
+                                  _mouvements.insert(
+                                    0,
+                                    _StockMouvement(
+                                      libelle: 'Mélange fabriqué : $targetNom',
+                                      detail: resumeParts.join(', '),
+                                      deltaLabel: '+${totalMelangeKg.toStringAsFixed(0)} kg',
+                                      dateLabel: 'À l\'instant',
+                                      isEntree: true,
+                                    ),
+                                  );
+                                });
+
+                                Navigator.pop(ctx);
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text(
+                                      'Mélange réussi : +${totalMelangeKg.toStringAsFixed(0)} kg dans "$targetNom" !',
+                                    ),
+                                    backgroundColor: AppTheme.primaryGreen,
+                                    behavior: SnackBarBehavior.floating,
+                                  ),
+                                );
+                              },
+                        icon: const Icon(Icons.check_circle_rounded),
+                        label: Text('Valider le mélange (+${totalMelangeKg.toStringAsFixed(0)} kg)'),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
   }
 
   void _openApproModal(_AlimentStock aliment) {
@@ -127,12 +662,12 @@ class _ChefStocksTabState extends State<ChefStocksTab> {
               ),
               const SizedBox(height: 14),
               Text(
-                'Approvisionner • ${aliment.nom}',
+                'Nouvel achat • ${aliment.nom}',
                 style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
               ),
               const SizedBox(height: 4),
               Text(
-                'Stock actuel : ${aliment.stockKg.toStringAsFixed(0)} kg (seuil ${aliment.seuilAlerteKg.toStringAsFixed(0)} kg)',
+                'Stock actuel : ${aliment.stockKg.toStringAsFixed(0)} kg (${(aliment.stockKg / 50).floor()} sacs)',
                 style: TextStyle(fontSize: 13, color: Colors.grey.shade700),
               ),
               const SizedBox(height: 14),
@@ -140,7 +675,7 @@ class _ChefStocksTabState extends State<ChefStocksTab> {
                 controller: qteCtrl,
                 keyboardType: const TextInputType.numberWithOptions(decimal: true),
                 decoration: const InputDecoration(
-                  labelText: 'Quantité réceptionnée (kg)',
+                  labelText: 'Quantité achetée / reçue (kg)',
                   hintText: 'Ex : 500 (10 sacs de 50 kg)',
                   prefixIcon: Icon(Icons.add_box_outlined),
                 ),
@@ -149,7 +684,7 @@ class _ChefStocksTabState extends State<ChefStocksTab> {
               TextField(
                 controller: fournCtrl,
                 decoration: const InputDecoration(
-                  labelText: 'Fournisseur / Bon de livraison',
+                  labelText: 'Fournisseur',
                   prefixIcon: Icon(Icons.local_shipping_outlined),
                 ),
               ),
@@ -174,8 +709,8 @@ class _ChefStocksTabState extends State<ChefStocksTab> {
                       _mouvements.insert(
                         0,
                         _StockMouvement(
-                          libelle: 'Approvisionnement',
-                          detail: '${aliment.nom} • $fourn',
+                          libelle: 'Achat ${aliment.nom}',
+                          detail: '${aliment.estMatierePremiere ? "Matière première" : "Aliment prêt"} • $fourn',
                           deltaLabel: '+${qte.toStringAsFixed(0)} kg',
                           dateLabel: 'À l\'instant',
                           isEntree: true,
@@ -192,7 +727,7 @@ class _ChefStocksTabState extends State<ChefStocksTab> {
                     );
                   },
                   icon: const Icon(Icons.check_rounded),
-                  label: const Text('Valider l\'entrée en stock'),
+                  label: const Text('Ajouter au stock'),
                 ),
               ),
             ],
@@ -203,7 +738,7 @@ class _ChefStocksTabState extends State<ChefStocksTab> {
   }
 
   void _openAjusterAlimentModal(_AlimentStock aliment) {
-    final qteCtrl = TextEditingController(text: '25');
+    final qteCtrl = TextEditingController(text: '50');
     final motifCtrl = TextEditingController();
     bool isRetrait = true;
 
@@ -238,7 +773,7 @@ class _ChefStocksTabState extends State<ChefStocksTab> {
                 ),
                 const SizedBox(height: 14),
                 Text(
-                  'Ajuster le stock • ${aliment.nom}',
+                  'Corriger le stock • ${aliment.nom}',
                   style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
                 ),
                 const SizedBox(height: 12),
@@ -246,7 +781,7 @@ class _ChefStocksTabState extends State<ChefStocksTab> {
                   children: [
                     Expanded(
                       child: ChoiceChip(
-                        label: const Center(child: Text('Retrait / Perte (-)')),
+                        label: const Center(child: Text('Perte / Retrait (-)')),
                         selected: isRetrait,
                         selectedColor: AppTheme.dangerRed,
                         checkmarkColor: Colors.white,
@@ -261,7 +796,7 @@ class _ChefStocksTabState extends State<ChefStocksTab> {
                     const SizedBox(width: 8),
                     Expanded(
                       child: ChoiceChip(
-                        label: const Center(child: Text('Surplus (+)')),
+                        label: const Center(child: Text('En plus (+)')),
                         selected: !isRetrait,
                         selectedColor: AppTheme.primaryGreen,
                         checkmarkColor: Colors.white,
@@ -280,7 +815,7 @@ class _ChefStocksTabState extends State<ChefStocksTab> {
                   controller: qteCtrl,
                   keyboardType: const TextInputType.numberWithOptions(decimal: true),
                   decoration: const InputDecoration(
-                    labelText: 'Quantité à ajuster (kg)',
+                    labelText: 'Quantité (kg)',
                     prefixIcon: Icon(Icons.scale_outlined),
                   ),
                 ),
@@ -288,8 +823,8 @@ class _ChefStocksTabState extends State<ChefStocksTab> {
                 TextField(
                   controller: motifCtrl,
                   decoration: const InputDecoration(
-                    labelText: 'Motif de l\'ajustement (obligatoire)',
-                    hintText: 'Ex : Sac endommagé / Inventaire physique',
+                    labelText: 'Raison (obligatoire)',
+                    hintText: 'Ex : Sac mouillé / Recomptage au magasin',
                     prefixIcon: Icon(Icons.notes_rounded),
                   ),
                 ),
@@ -313,7 +848,7 @@ class _ChefStocksTabState extends State<ChefStocksTab> {
                         _mouvements.insert(
                           0,
                           _StockMouvement(
-                            libelle: 'Ajustement : $motif',
+                            libelle: 'Correction : $motif',
                             detail: aliment.nom,
                             deltaLabel: '${isRetrait ? "-" : "+"}${qte.toStringAsFixed(0)} kg',
                             dateLabel: 'À l\'instant',
@@ -324,13 +859,13 @@ class _ChefStocksTabState extends State<ChefStocksTab> {
                       Navigator.pop(ctx);
                       ScaffoldMessenger.of(context).showSnackBar(
                         const SnackBar(
-                          content: Text('Ajustement de stock enregistré et audité.'),
+                          content: Text('Correction de stock enregistrée.'),
                           backgroundColor: AppTheme.primaryGreen,
                           behavior: SnackBarBehavior.floating,
                         ),
                       );
                     },
-                    child: const Text('Enregistrer l\'ajustement'),
+                    child: const Text('Enregistrer la correction'),
                   ),
                 ),
               ],
@@ -343,9 +878,9 @@ class _ChefStocksTabState extends State<ChefStocksTab> {
 
   void _openCreateAlimentModal() {
     final nomCtrl = TextEditingController();
-    final stockCtrl = TextEditingController(text: '300');
+    final stockCtrl = TextEditingController(text: '500');
     final seuilCtrl = TextEditingController(text: '200');
-    String selectedType = 'PONTE_PHASE_1';
+    bool estMatierePremiere = true;
 
     showModalBottomSheet<void>(
       context: context,
@@ -378,51 +913,57 @@ class _ChefStocksTabState extends State<ChefStocksTab> {
                 ),
                 const SizedBox(height: 14),
                 const Text(
-                  'Nouvelle référence d\'aliment',
+                  'Ajouter un aliment ou ingrédient',
                   style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
                 ),
-                const SizedBox(height: 14),
-                TextField(
-                  controller: nomCtrl,
-                  decoration: const InputDecoration(
-                    labelText: 'Nom de l\'aliment',
-                    hintText: 'Ex : Concentré Calcium Coquilles',
-                    prefixIcon: Icon(Icons.grain_rounded),
-                  ),
-                ),
                 const SizedBox(height: 12),
-                DropdownButtonFormField<String>(
-                  initialValue: selectedType,
-                  isExpanded: true,
-                  decoration: const InputDecoration(
-                    labelText: 'Catégorie',
-                    prefixIcon: Icon(Icons.category_outlined),
-                  ),
-                  items: const [
-                    DropdownMenuItem(
-                      value: 'DEMARRAGE',
-                      child: Text('Démarrage', overflow: TextOverflow.ellipsis),
+                Row(
+                  children: [
+                    Expanded(
+                      child: ChoiceChip(
+                        label: const Center(child: Text('Matière première')),
+                        selected: estMatierePremiere,
+                        selectedColor: AppTheme.infoBlue,
+                        checkmarkColor: Colors.white,
+                        backgroundColor: Colors.white,
+                        labelStyle: TextStyle(
+                          color: estMatierePremiere ? Colors.white : Colors.black87,
+                          fontWeight: FontWeight.w700,
+                          fontSize: 12.5,
+                        ),
+                        onSelected: (_) => setModalState(() => estMatierePremiere = true),
+                      ),
                     ),
-                    DropdownMenuItem(
-                      value: 'CROISSANCE',
-                      child: Text('Croissance', overflow: TextOverflow.ellipsis),
-                    ),
-                    DropdownMenuItem(
-                      value: 'PONTE_PHASE_1',
-                      child: Text('Ponte Phase 1', overflow: TextOverflow.ellipsis),
-                    ),
-                    DropdownMenuItem(
-                      value: 'PONTE_PHASE_2',
-                      child: Text('Ponte Phase 2', overflow: TextOverflow.ellipsis),
-                    ),
-                    DropdownMenuItem(
-                      value: 'COMPLEMENT',
-                      child: Text('Complément minéral', overflow: TextOverflow.ellipsis),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: ChoiceChip(
+                        label: const Center(child: Text('Aliment prêt')),
+                        selected: !estMatierePremiere,
+                        selectedColor: AppTheme.primaryGreen,
+                        checkmarkColor: Colors.white,
+                        backgroundColor: Colors.white,
+                        labelStyle: TextStyle(
+                          color: !estMatierePremiere ? Colors.white : Colors.black87,
+                          fontWeight: FontWeight.w700,
+                          fontSize: 12.5,
+                        ),
+                        onSelected: (_) => setModalState(() => estMatierePremiere = false),
+                      ),
                     ),
                   ],
-                  onChanged: (v) {
-                    if (v != null) setModalState(() => selectedType = v);
-                  },
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: nomCtrl,
+                  decoration: InputDecoration(
+                    labelText: estMatierePremiere
+                        ? 'Nom de la matière première'
+                        : 'Nom de l\'aliment prêt',
+                    hintText: estMatierePremiere
+                        ? 'Ex : Son de blé, Maïs, Tourteau coton...'
+                        : 'Ex : Pondeuse Spéciale Maison',
+                    prefixIcon: const Icon(Icons.grain_rounded),
+                  ),
                 ),
                 const SizedBox(height: 12),
                 Row(
@@ -432,7 +973,7 @@ class _ChefStocksTabState extends State<ChefStocksTab> {
                         controller: stockCtrl,
                         keyboardType: const TextInputType.numberWithOptions(decimal: true),
                         decoration: const InputDecoration(
-                          labelText: 'Stock initial (kg)',
+                          labelText: 'Stock actuel (kg)',
                           prefixIcon: Icon(Icons.inventory_2_outlined),
                         ),
                       ),
@@ -443,7 +984,7 @@ class _ChefStocksTabState extends State<ChefStocksTab> {
                         controller: seuilCtrl,
                         keyboardType: const TextInputType.numberWithOptions(decimal: true),
                         decoration: const InputDecoration(
-                          labelText: 'Seuil alerte (kg)',
+                          labelText: 'Alerte stock bas (kg)',
                           prefixIcon: Icon(Icons.notifications_outlined),
                         ),
                       ),
@@ -463,12 +1004,12 @@ class _ChefStocksTabState extends State<ChefStocksTab> {
                       setState(() {
                         _aliments.add(
                           _AlimentStock(
-                            id: 'ALIM-0${_aliments.length + 1}',
+                            id: '${estMatierePremiere ? "MP" : "ALIM"}-${_aliments.length + 1}',
                             nom: nom,
-                            type: selectedType,
+                            estMatierePremiere: estMatierePremiere,
                             stockKg: stock,
                             seuilAlerteKg: seuil,
-                            consoJourKg: 50,
+                            consoJourKg: estMatierePremiere ? 0 : 60,
                             dernierFournisseur: 'À préciser',
                           ),
                         );
@@ -476,14 +1017,14 @@ class _ChefStocksTabState extends State<ChefStocksTab> {
                       Navigator.pop(ctx);
                       ScaffoldMessenger.of(context).showSnackBar(
                         SnackBar(
-                          content: Text('Aliment "$nom" ajouté au stock.'),
+                          content: Text('"$nom" ajouté au magasin.'),
                           backgroundColor: AppTheme.primaryGreen,
                           behavior: SnackBarBehavior.floating,
                         ),
                       );
                     },
                     icon: const Icon(Icons.check_rounded),
-                    label: const Text('Créer la référence'),
+                    label: const Text('Enregistrer'),
                   ),
                 ),
               ],
@@ -495,9 +1036,7 @@ class _ChefStocksTabState extends State<ChefStocksTab> {
   }
 
   void _openConfigTarifsModal() {
-    final uniteCtrl = TextEditingController(text: '$_prixUnite');
     final alvCtrl = TextEditingController(text: '$_prixAlveole');
-    final cartonCtrl = TextEditingController(text: '$_prixCarton');
 
     showModalBottomSheet<void>(
       context: context,
@@ -529,39 +1068,21 @@ class _ChefStocksTabState extends State<ChefStocksTab> {
               ),
               const SizedBox(height: 14),
               const Text(
-                'Configurer les tarifs des œufs',
+                'Modifier le prix de l\'alvéole',
                 style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
               ),
               const SizedBox(height: 4),
               Text(
-                'Tarifs appliqués automatiquement lors des ventes par le Commercial.',
+                'Ce prix sera appliqué automatiquement lors des ventes par le Commercial.',
                 style: TextStyle(fontSize: 12.5, color: Colors.grey.shade700),
               ),
               const SizedBox(height: 14),
               TextField(
-                controller: uniteCtrl,
-                keyboardType: TextInputType.number,
-                decoration: const InputDecoration(
-                  labelText: 'Prix Unité (1 œuf) — FCFA',
-                  prefixIcon: Icon(Icons.egg_outlined),
-                ),
-              ),
-              const SizedBox(height: 12),
-              TextField(
                 controller: alvCtrl,
                 keyboardType: TextInputType.number,
                 decoration: const InputDecoration(
-                  labelText: 'Prix Alvéole (30 œufs) — FCFA',
+                  labelText: 'Prix d\'une alvéole (30 œufs) — FCFA',
                   prefixIcon: Icon(Icons.grid_view_rounded),
-                ),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: cartonCtrl,
-                keyboardType: TextInputType.number,
-                decoration: const InputDecoration(
-                  labelText: 'Prix Carton (12 alv. / 360 œufs) — FCFA',
-                  prefixIcon: Icon(Icons.inventory_2_outlined),
                 ),
               ),
               const SizedBox(height: 16),
@@ -569,27 +1090,21 @@ class _ChefStocksTabState extends State<ChefStocksTab> {
                 width: double.infinity,
                 child: FilledButton.icon(
                   onPressed: () {
-                    final u = int.tryParse(uniteCtrl.text.trim()) ?? _prixUnite;
                     final a = int.tryParse(alvCtrl.text.trim()) ?? _prixAlveole;
-                    final c = int.tryParse(cartonCtrl.text.trim()) ?? _prixCarton;
-                    if (u <= 0 || a <= 0 || c <= 0) return;
+                    if (a <= 0) return;
 
-                    setState(() {
-                      _prixUnite = u;
-                      _prixAlveole = a;
-                      _prixCarton = c;
-                    });
+                    setState(() => _prixAlveole = a);
                     Navigator.pop(ctx);
                     ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text('Tarifs officiels des œufs mis à jour.'),
+                      SnackBar(
+                        content: Text('Nouveau prix de l\'alvéole : ${_formatFcfa(a)}.'),
                         backgroundColor: AppTheme.primaryGreen,
                         behavior: SnackBarBehavior.floating,
                       ),
                     );
                   },
                   icon: const Icon(Icons.price_check_rounded),
-                  label: const Text('Appliquer les nouveaux tarifs'),
+                  label: const Text('Enregistrer le prix'),
                 ),
               ),
             ],
@@ -634,7 +1149,7 @@ class _ChefStocksTabState extends State<ChefStocksTab> {
                 ),
                 const SizedBox(height: 14),
                 const Text(
-                  'Déclarer une casse / perte en stock',
+                  'Signaler des œufs cassés en stock',
                   style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
                 ),
                 const SizedBox(height: 14),
@@ -651,7 +1166,7 @@ class _ChefStocksTabState extends State<ChefStocksTab> {
                   initialValue: selectedMotif,
                   isExpanded: true,
                   decoration: const InputDecoration(
-                    labelText: 'Motif',
+                    labelText: 'Raison',
                     prefixIcon: Icon(Icons.report_problem_outlined),
                   ),
                   items: const [
@@ -693,14 +1208,14 @@ class _ChefStocksTabState extends State<ChefStocksTab> {
                       Navigator.pop(ctx);
                       ScaffoldMessenger.of(context).showSnackBar(
                         SnackBar(
-                          content: Text('$nb œuf(s) déduit(s) du stock ($selectedMotif).'),
+                          content: Text('$nb œuf(s) retiré(s) du stock ($selectedMotif).'),
                           backgroundColor: AppTheme.dangerRed,
                           behavior: SnackBarBehavior.floating,
                         ),
                       );
                     },
                     icon: const Icon(Icons.remove_circle_outline_rounded),
-                    label: const Text('Déduire du stock'),
+                    label: const Text('Retirer du stock'),
                   ),
                 ),
               ],
@@ -725,7 +1240,7 @@ class _ChefStocksTabState extends State<ChefStocksTab> {
               Expanded(
                 child: _SubTabPill(
                   label: alertAlimentsCount > 0
-                      ? 'Aliments ($alertAlimentsCount alerte)'
+                      ? 'Aliments ($alertAlimentsCount bas)'
                       : 'Aliments (${_aliments.length})',
                   icon: Icons.grain_rounded,
                   selected: _subTabIndex == 0,
@@ -736,7 +1251,7 @@ class _ChefStocksTabState extends State<ChefStocksTab> {
               const SizedBox(width: 10),
               Expanded(
                 child: _SubTabPill(
-                  label: 'Œufs & Tarifs',
+                  label: 'Œufs & Prix',
                   icon: Icons.egg_alt_outlined,
                   selected: _subTabIndex == 1,
                   onTap: () => setState(() => _subTabIndex = 1),
@@ -754,22 +1269,22 @@ class _ChefStocksTabState extends State<ChefStocksTab> {
   }
 
   Widget _buildAlimentsView() {
-    final totalKg = _aliments.fold<double>(0, (acc, a) => acc + a.stockKg);
-    final alertes = _aliments.where((a) => a.isCritique).length;
+    final totalPretsKg = _alimentsPrets.fold<double>(0, (acc, a) => acc + a.stockKg);
+    final totalMpKg = _matieresPremieres.fold<double>(0, (acc, a) => acc + a.stockKg);
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
       children: [
-        // Bandeau résumé aliments
+        // Bandeau résumé + bouton Faire un mélange
         Container(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.all(18),
           decoration: BoxDecoration(
             gradient: const LinearGradient(
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
               colors: [AppTheme.primaryGreen, AppTheme.primaryLight],
             ),
-            borderRadius: BorderRadius.circular(20),
+            borderRadius: BorderRadius.circular(22),
             boxShadow: [
               BoxShadow(
                 color: AppTheme.primaryGreen.withValues(alpha: 0.25),
@@ -778,38 +1293,49 @@ class _ChefStocksTabState extends State<ChefStocksTab> {
               ),
             ],
           ),
-          child: Row(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      'Magasin Provendes',
-                      style: TextStyle(color: Colors.white70, fontSize: 12.5, fontWeight: FontWeight.w600),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      '${totalKg.toStringAsFixed(0)} kg en stock',
-                      style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w900),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      alertes > 0
-                          ? '$alertes aliment(s) sous le seuil critique'
-                          : 'Tous les stocks sont au-dessus du seuil',
-                      style: const TextStyle(color: Colors.white70, fontSize: 12),
-                    ),
-                  ],
-                ),
+              const Text(
+                'Magasin d\'aliments & ingrédients',
+                style: TextStyle(color: Colors.white70, fontSize: 13, fontWeight: FontWeight.w600),
               ),
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.18),
-                  borderRadius: BorderRadius.circular(14),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Expanded(
+                    child: _EggStatMini(
+                      label: 'Aliments prêts',
+                      value: '${totalPretsKg.toStringAsFixed(0)} kg (${(totalPretsKg / 50).floor()} sacs)',
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: _EggStatMini(
+                      label: 'Matières premières',
+                      value: '${totalMpKg.toStringAsFixed(0)} kg (${(totalMpKg / 50).floor()} sacs)',
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton.icon(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: Colors.white,
+                    foregroundColor: AppTheme.primaryGreen,
+                    elevation: 0,
+                    minimumSize: const Size(double.infinity, 48),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                  ),
+                  onPressed: _openFabriquerMelangeModal,
+                  icon: const Icon(Icons.blender_outlined),
+                  label: const Text(
+                    'Faire un mélange maison',
+                    style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
+                  ),
                 ),
-                child: const Icon(Icons.warehouse_outlined, color: Colors.white, size: 28),
               ),
             ],
           ),
@@ -821,20 +1347,47 @@ class _ChefStocksTabState extends State<ChefStocksTab> {
           children: [
             const Expanded(
               child: Text(
-                'Stocks par formule',
+                'Mes stocks',
                 style: TextStyle(fontSize: 16.5, fontWeight: FontWeight.w800),
               ),
             ),
             FilledButton.icon(
               onPressed: _openCreateAlimentModal,
               icon: const Icon(Icons.add_rounded, size: 18),
-              label: const Text('Aliment'),
+              label: const Text('Ajouter'),
             ),
           ],
         ),
         const SizedBox(height: 10),
 
-        for (final alim in _aliments) ...[
+        // Filtre Aliments prêts / Matières premières / Tous
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            children: ['Tous', 'Aliments prêts', 'Matières premières'].map((f) {
+              final selected = _alimentFilter == f;
+              return Padding(
+                padding: const EdgeInsets.only(right: 8),
+                child: ChoiceChip(
+                  label: Text(f),
+                  selected: selected,
+                  selectedColor: f == 'Matières premières' ? AppTheme.infoBlue : AppTheme.primaryGreen,
+                  checkmarkColor: Colors.white,
+                  backgroundColor: Colors.white,
+                  labelStyle: TextStyle(
+                    color: selected ? Colors.white : Colors.grey.shade800,
+                    fontWeight: FontWeight.w600,
+                    fontSize: 12.5,
+                  ),
+                  onSelected: (_) => setState(() => _alimentFilter = f),
+                ),
+              );
+            }).toList(),
+          ),
+        ),
+        const SizedBox(height: 12),
+
+        for (final alim in _filteredAliments) ...[
           _AlimentCard(
             aliment: alim,
             onAppro: () => _openApproModal(alim),
@@ -894,16 +1447,13 @@ class _ChefStocksTabState extends State<ChefStocksTab> {
   }
 
   Widget _buildOeufsTarifsView() {
-    final cartons = _oeufsCommercialisables ~/ 360;
-    final resteApresCartons = _oeufsCommercialisables % 360;
-    final alveoles = resteApresCartons ~/ 30;
-    final unites = resteApresCartons % 30;
     final totalAlveoles = _oeufsCommercialisables ~/ 30;
+    final resteOeufs = _oeufsCommercialisables % 30;
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
       children: [
-        // Carte Héro Stock d'Œufs
+        // Carte Héro Stock d'Œufs (100 % alvéoles)
         Container(
           padding: const EdgeInsets.all(18),
           decoration: BoxDecoration(
@@ -925,16 +1475,16 @@ class _ChefStocksTabState extends State<ChefStocksTab> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               const Text(
-                'Stock d\'œufs commercialisables',
-                style: TextStyle(color: Colors.white70, fontSize: 12.5, fontWeight: FontWeight.w600),
+                'Alvéoles prêtes à vendre',
+                style: TextStyle(color: Colors.white70, fontSize: 13, fontWeight: FontWeight.w600),
               ),
               const SizedBox(height: 4),
               Text(
                 '$totalAlveoles alvéoles',
-                style: const TextStyle(color: Colors.white, fontSize: 30, fontWeight: FontWeight.w900),
+                style: const TextStyle(color: Colors.white, fontSize: 32, fontWeight: FontWeight.w900),
               ),
               Text(
-                'Soit $cartons carton(s) + $alveoles alvéole(s)${unites > 0 ? " + $unites œuf(s)" : ""} ($_oeufsCommercialisables œufs)',
+                'Soit $_oeufsCommercialisables œufs${resteOeufs > 0 ? " (+$resteOeufs en plus)" : ""}',
                 style: const TextStyle(color: Colors.white70, fontSize: 12.5),
               ),
               const SizedBox(height: 14),
@@ -949,7 +1499,7 @@ class _ChefStocksTabState extends State<ChefStocksTab> {
                   ),
                   const SizedBox(width: 8),
                   Expanded(
-                    child: _EggStatMini(label: 'Casse mois', value: '$_oeufsCassesMois u'),
+                    child: _EggStatMini(label: 'Cassés mois', value: '$_oeufsCassesMois u'),
                   ),
                 ],
               ),
@@ -959,7 +1509,6 @@ class _ChefStocksTabState extends State<ChefStocksTab> {
 
         const SizedBox(height: 14),
 
-        // Bouton déclaration casse
         SizedBox(
           width: double.infinity,
           child: OutlinedButton.icon(
@@ -971,7 +1520,7 @@ class _ChefStocksTabState extends State<ChefStocksTab> {
             onPressed: _openDeclarerCasseModal,
             icon: const Icon(Icons.broken_image_outlined, size: 19),
             label: const Text(
-              'Déclarer une casse / perte en stock',
+              'Signaler des œufs cassés en stock',
               style: TextStyle(fontWeight: FontWeight.w700),
             ),
           ),
@@ -979,7 +1528,6 @@ class _ChefStocksTabState extends State<ChefStocksTab> {
 
         const SizedBox(height: 20),
 
-        // Section Tarifs Officiels (Chef d'Élevage & Propriétaire)
         Row(
           children: [
             const Expanded(
@@ -987,7 +1535,7 @@ class _ChefStocksTabState extends State<ChefStocksTab> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'Tarifs officiels de vente',
+                    'Prix de vente des œufs',
                     style: TextStyle(fontSize: 16.5, fontWeight: FontWeight.w800),
                   ),
                   Text(
@@ -1011,29 +1559,182 @@ class _ChefStocksTabState extends State<ChefStocksTab> {
         const SizedBox(height: 10),
 
         _TarifRowCard(
-          titre: 'Unité (1 œuf)',
-          sousTitre: 'Vente au détail',
-          prix: _formatFcfa(_prixUnite),
-          icon: Icons.egg_outlined,
-          color: AppTheme.infoBlue,
-        ),
-        const SizedBox(height: 8),
-        _TarifRowCard(
           titre: 'Alvéole (30 œufs)',
-          sousTitre: 'Format standard revendeurs & particuliers',
+          sousTitre: 'Prix unique appliqué aux ventes',
           prix: _formatFcfa(_prixAlveole),
           icon: Icons.grid_view_rounded,
           color: AppTheme.primaryGreen,
         ),
-        const SizedBox(height: 8),
-        _TarifRowCard(
-          titre: 'Carton (12 alvéoles / 360 œufs)',
-          sousTitre: 'Format grossistes',
-          prix: _formatFcfa(_prixCarton),
-          icon: Icons.inventory_2_outlined,
-          color: AppTheme.accentAmber,
-        ),
       ],
+    );
+  }
+}
+
+class _IngredientMixRow extends StatelessWidget {
+  const _IngredientMixRow({
+    required this.nom,
+    required this.stockDispoKg,
+    required this.selectedKg,
+    required this.onTapDirectInput,
+    required this.onChanged,
+  });
+
+  final String nom;
+  final double stockDispoKg;
+  final double selectedKg;
+  final VoidCallback onTapDirectInput;
+  final ValueChanged<double> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final overStock = selectedKg > stockDispoKg;
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: overStock ? AppTheme.dangerRed.withValues(alpha: 0.06) : const Color(0xFFF6F8F5),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: overStock ? AppTheme.dangerRed : const Color(0xFFE0EAE0),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(nom, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14)),
+                    Text(
+                      'Dispo : ${stockDispoKg.toStringAsFixed(0)} kg (${(stockDispoKg / 50).floor()} sacs)',
+                      style: TextStyle(
+                        fontSize: 11.8,
+                        color: overStock ? AppTheme.dangerRed : Colors.grey.shade600,
+                        fontWeight: overStock ? FontWeight.w700 : FontWeight.w500,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              InkWell(
+                onTap: onTapDirectInput,
+                borderRadius: BorderRadius.circular(10),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(
+                      color: overStock
+                          ? AppTheme.dangerRed
+                          : selectedKg > 0
+                              ? AppTheme.primaryGreen
+                              : Colors.grey.shade300,
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        '${selectedKg.toStringAsFixed(0)} kg',
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w900,
+                          color: overStock
+                              ? AppTheme.dangerRed
+                              : selectedKg > 0
+                                  ? AppTheme.primaryGreen
+                                  : Colors.grey.shade600,
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      Icon(
+                        Icons.edit_rounded,
+                        size: 14,
+                        color: overStock ? AppTheme.dangerRed : Colors.grey.shade600,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(
+                child: _MixMiniBtn(
+                  label: '-50 kg',
+                  isAdd: false,
+                  onTap: () => onChanged(selectedKg - 50),
+                ),
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: _MixMiniBtn(
+                  label: '-10',
+                  isAdd: false,
+                  onTap: () => onChanged(selectedKg - 10),
+                ),
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: _MixMiniBtn(
+                  label: '+10',
+                  isAdd: true,
+                  onTap: () => onChanged(selectedKg + 10),
+                ),
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: _MixMiniBtn(
+                  label: '+50 kg',
+                  isAdd: true,
+                  onTap: () => onChanged(selectedKg + 50),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _MixMiniBtn extends StatelessWidget {
+  const _MixMiniBtn({required this.label, required this.isAdd, required this.onTap});
+
+  final String label;
+  final bool isAdd;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(10),
+      child: Container(
+        height: 34,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: isAdd ? AppTheme.primaryGreen : Colors.white,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(
+            color: isAdd ? AppTheme.primaryGreen : Colors.grey.shade300,
+          ),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w800,
+            color: isAdd ? Colors.white : Colors.black87,
+          ),
+        ),
+      ),
     );
   }
 }
@@ -1102,11 +1803,11 @@ class _AlimentCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final critique = aliment.isCritique;
-    final color = critique ? AppTheme.dangerRed : AppTheme.primaryGreen;
+    final accent = critique
+        ? AppTheme.dangerRed
+        : (aliment.estMatierePremiere ? AppTheme.infoBlue : AppTheme.primaryGreen);
     final ratio = (aliment.stockKg / (aliment.seuilAlerteKg * 2)).clamp(0.0, 1.0);
-    final autonomieJours = aliment.consoJourKg <= 0
-        ? 0.0
-        : aliment.stockKg / aliment.consoJourKg;
+    final sacs = (aliment.stockKg / 50).floor();
 
     return Card(
       margin: EdgeInsets.zero,
@@ -1120,10 +1821,14 @@ class _AlimentCard extends StatelessWidget {
                 Container(
                   padding: const EdgeInsets.all(9),
                   decoration: BoxDecoration(
-                    color: color.withValues(alpha: 0.12),
+                    color: accent.withValues(alpha: 0.12),
                     borderRadius: BorderRadius.circular(12),
                   ),
-                  child: Icon(Icons.grain_rounded, color: color, size: 22),
+                  child: Icon(
+                    aliment.estMatierePremiere ? Icons.spa_outlined : Icons.grain_rounded,
+                    color: accent,
+                    size: 22,
+                  ),
                 ),
                 const SizedBox(width: 10),
                 Expanded(
@@ -1135,7 +1840,7 @@ class _AlimentCard extends StatelessWidget {
                         style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
                       ),
                       Text(
-                        'Fournisseur : ${aliment.dernierFournisseur}',
+                        '${aliment.estMatierePremiere ? "Matière première" : "Aliment prêt"} • ${aliment.dernierFournisseur}',
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
                       ),
@@ -1145,12 +1850,12 @@ class _AlimentCard extends StatelessWidget {
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
                   decoration: BoxDecoration(
-                    color: color.withValues(alpha: 0.14),
+                    color: accent.withValues(alpha: 0.14),
                     borderRadius: BorderRadius.circular(20),
                   ),
                   child: Text(
-                    critique ? 'Sous seuil' : 'OK',
-                    style: TextStyle(color: color, fontSize: 11.5, fontWeight: FontWeight.w800),
+                    critique ? 'Stock bas' : 'OK',
+                    style: TextStyle(color: accent, fontSize: 11.5, fontWeight: FontWeight.w800),
                   ),
                 ),
               ],
@@ -1160,11 +1865,11 @@ class _AlimentCard extends StatelessWidget {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Text(
-                  '${aliment.stockKg.toStringAsFixed(0)} kg disponibles',
+                  '${aliment.stockKg.toStringAsFixed(0)} kg ($sacs sacs)',
                   style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
                 ),
                 Text(
-                  'Seuil : ${aliment.seuilAlerteKg.toStringAsFixed(0)} kg • ~${autonomieJours.toStringAsFixed(1)} j',
+                  'Seuil : ${aliment.seuilAlerteKg.toStringAsFixed(0)} kg',
                   style: TextStyle(fontSize: 12, color: Colors.grey.shade700, fontWeight: FontWeight.w600),
                 ),
               ],
@@ -1176,7 +1881,7 @@ class _AlimentCard extends StatelessWidget {
                 value: ratio,
                 minHeight: 8,
                 backgroundColor: Colors.grey.shade200,
-                valueColor: AlwaysStoppedAnimation<Color>(color),
+                valueColor: AlwaysStoppedAnimation<Color>(accent),
               ),
             ),
             const SizedBox(height: 12),
@@ -1184,17 +1889,19 @@ class _AlimentCard extends StatelessWidget {
               children: [
                 Expanded(
                   child: OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(minimumSize: const Size(0, 42)),
                     onPressed: onAjuster,
                     icon: const Icon(Icons.tune_rounded, size: 17),
-                    label: const Text('Ajuster'),
+                    label: const Text('Corriger'),
                   ),
                 ),
                 const SizedBox(width: 10),
                 Expanded(
                   child: FilledButton.icon(
+                    style: FilledButton.styleFrom(minimumSize: const Size(0, 42)),
                     onPressed: onAppro,
                     icon: const Icon(Icons.add_box_outlined, size: 17),
-                    label: const Text('Approvisionner'),
+                    label: const Text('Nouvel achat'),
                   ),
                 ),
               ],
@@ -1227,7 +1934,8 @@ class _EggStatMini extends StatelessWidget {
           const SizedBox(height: 2),
           Text(
             value,
-            style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w800),
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(color: Colors.white, fontSize: 13.5, fontWeight: FontWeight.w800),
           ),
         ],
       ),
@@ -1279,7 +1987,7 @@ class _TarifRowCard extends StatelessWidget {
             const SizedBox(width: 8),
             Text(
               prix,
-              style: TextStyle(fontSize: 15, fontWeight: FontWeight.w900, color: color),
+              style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w900, color: color),
             ),
           ],
         ),
@@ -1292,7 +2000,7 @@ class _AlimentStock {
   const _AlimentStock({
     required this.id,
     required this.nom,
-    required this.type,
+    required this.estMatierePremiere,
     required this.stockKg,
     required this.seuilAlerteKg,
     required this.consoJourKg,
@@ -1301,7 +2009,7 @@ class _AlimentStock {
 
   final String id;
   final String nom;
-  final String type;
+  final bool estMatierePremiere;
   final double stockKg;
   final double seuilAlerteKg;
   final double consoJourKg;
@@ -1313,7 +2021,7 @@ class _AlimentStock {
     return _AlimentStock(
       id: id,
       nom: nom,
-      type: type,
+      estMatierePremiere: estMatierePremiere,
       stockKg: stockKg ?? this.stockKg,
       seuilAlerteKg: seuilAlerteKg,
       consoJourKg: consoJourKg,
