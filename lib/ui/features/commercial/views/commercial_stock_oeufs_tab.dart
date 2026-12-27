@@ -1,10 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 import '../../../../core/theme/app_theme.dart';
 
-/// Page 4 du Commercial : Stock d'Œufs Disponible & Grille Tarifaire (lecture seule).
-/// Permet au Commercial de vérifier instantanément les disponibilités en cartons/alvéoles/unités,
-/// de simuler rapidement un devis pour un client (avec contrôle de stock) et de consulter
-/// les tarifs officiels définis par le Propriétaire ou le Chef d'Élevage.
+/// Page 4 du Commercial : Stock d'Œufs & Prix de vente (100 % en Alvéoles de 30 œufs).
+/// Lecture seule pour le Commercial : affiche les alvéoles disponibles, un calculateur
+/// rapide de prix par alvéole et les entrées/sorties du jour.
 class CommercialStockOeufsTab extends StatefulWidget {
   const CommercialStockOeufsTab({
     super.key,
@@ -18,46 +17,38 @@ class CommercialStockOeufsTab extends StatefulWidget {
 }
 
 class _CommercialStockOeufsTabState extends State<CommercialStockOeufsTab> {
-  // Stock disponible & tarifs officiels (lecture seule pour le Commercial)
-  static const int _stockOeufsDispo = 4440; // 148 alvéoles = 12 cartons + 4 alvéoles
-  static const int _stockPetits = 112;
-  static const int _stockSales = 48;
-
-  static const int _prixCarton = 29000;
+  static const int _alveolesDispo = 148; // 148 alvéoles (4 440 œufs)
   static const int _prixAlveole = 2500;
-  static const int _prixUnite = 100;
 
-  // Simulateur rapide de devis
-  int _simCartons = 3;
-  int _simAlveoles = 2;
-  int _simUnites = 0;
+  // Calculateur rapide de prix
+  int _simAlveoles = 10;
 
   static const List<_EggStockMove> _mouvementsJour = [
     _EggStockMove(
       titre: 'Vente FAC-2026-0145 (Supermarché Étoile)',
-      detail: '5 cartons + 2 alvéoles',
-      deltaLabel: '-1 860 œufs',
+      detail: 'Sortie vente',
+      deltaLabel: '-60 alv.',
       heure: '14:20',
       isEntree: false,
     ),
     _EggStockMove(
-      titre: 'Récolte BAT-A • Passage Midi',
-      detail: '18 alvéoles + 6 œufs commercialisables',
-      deltaLabel: '+546 œufs',
+      titre: 'Ramassage Poulailler Nord A (Midi)',
+      detail: 'Entrée récolte',
+      deltaLabel: '+18 alv.',
       heure: '13:12',
       isEntree: true,
     ),
     _EggStockMove(
       titre: 'Vente FAC-2026-0144 (Boulangerie Le Soleil)',
-      detail: '2 cartons + 4 alvéoles',
-      deltaLabel: '-840 œufs',
+      detail: 'Sortie vente',
+      deltaLabel: '-28 alv.',
       heure: '10:45',
       isEntree: false,
     ),
     _EggStockMove(
-      titre: 'Récolte BAT-A & BAT-B • Passages Matin',
-      detail: '44 alvéoles commercialisables',
-      deltaLabel: '+1 320 œufs',
+      titre: 'Ramassages du matin (Nord A & Est B)',
+      detail: 'Entrée récolte',
+      deltaLabel: '+44 alv.',
       heure: '08:42',
       isEntree: true,
     ),
@@ -78,14 +69,8 @@ class _CommercialStockOeufsTabState extends State<CommercialStockOeufsTab> {
 
   @override
   Widget build(BuildContext context) {
-    final cartonsDispo = _stockOeufsDispo ~/ 360;
-    final resteAlvApresCartons = (_stockOeufsDispo % 360) ~/ 30;
-    final totalAlveoles = _stockOeufsDispo ~/ 30;
-
-    final simOeufs = _simCartons * 360 + _simAlveoles * 30 + _simUnites;
-    final simMontant =
-        _simCartons * _prixCarton + _simAlveoles * _prixAlveole + _simUnites * _prixUnite;
-    final stockSuffisant = simOeufs <= _stockOeufsDispo;
+    final simMontant = _simAlveoles * _prixAlveole;
+    final stockSuffisant = _simAlveoles <= _alveolesDispo;
 
     return RefreshIndicator(
       color: AppTheme.primaryGreen,
@@ -94,7 +79,7 @@ class _CommercialStockOeufsTabState extends State<CommercialStockOeufsTab> {
         if (!context.mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-            content: Text('Disponibilités d\'œufs actualisées (aperçu UI).'),
+            content: Text('Stock d\'alvéoles actualisé (aperçu UI).'),
             duration: Duration(seconds: 2),
           ),
         );
@@ -102,16 +87,16 @@ class _CommercialStockOeufsTabState extends State<CommercialStockOeufsTab> {
       child: ListView(
         padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
         children: [
-          // 1. Carte Héro Disponibilité Stock d'Œufs
+          // 1. Carte Héro Stock d'alvéoles disponibles
           Container(
-            padding: const EdgeInsets.all(18),
+            padding: const EdgeInsets.all(20),
             decoration: BoxDecoration(
               gradient: const LinearGradient(
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
                 colors: [AppTheme.primaryGreen, AppTheme.primaryLight],
               ),
-              borderRadius: BorderRadius.circular(20),
+              borderRadius: BorderRadius.circular(22),
               boxShadow: [
                 BoxShadow(
                   color: AppTheme.primaryGreen.withValues(alpha: 0.25),
@@ -127,53 +112,37 @@ class _CommercialStockOeufsTabState extends State<CommercialStockOeufsTab> {
                   children: [
                     const Expanded(
                       child: Text(
-                        'Œufs prêts à la vente',
+                        'Alvéoles prêtes à vendre',
                         style: TextStyle(
                           color: Colors.white70,
-                          fontSize: 12.5,
+                          fontSize: 13,
                           fontWeight: FontWeight.w600,
                         ),
                       ),
                     ),
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                       decoration: BoxDecoration(
                         color: Colors.white.withValues(alpha: 0.18),
                         borderRadius: BorderRadius.circular(20),
                       ),
                       child: const Text(
-                        'En stock',
+                        'Disponible ✓',
                         style: TextStyle(color: Colors.white, fontSize: 11.5, fontWeight: FontWeight.w800),
                       ),
                     ),
                   ],
                 ),
-                const SizedBox(height: 4),
-                Text(
-                  '$totalAlveoles alvéoles',
-                  style: const TextStyle(color: Colors.white, fontSize: 30, fontWeight: FontWeight.w900),
+                const SizedBox(height: 6),
+                const Text(
+                  '$_alveolesDispo alvéoles',
+                  style: TextStyle(color: Colors.white, fontSize: 34, fontWeight: FontWeight.w900),
                 ),
                 Text(
-                  'Soit $cartonsDispo cartons complets + $resteAlvApresCartons alvéoles ($_stockOeufsDispo œufs)',
-                  style: const TextStyle(color: Colors.white70, fontSize: 12.5),
+                  'Soit ${_alveolesDispo * 30} œufs  •  Valeur ${_formatFcfa(_alveolesDispo * _prixAlveole)}',
+                  style: const TextStyle(color: Colors.white70, fontSize: 13),
                 ),
-                const SizedBox(height: 14),
-                Row(
-                  children: [
-                    Expanded(
-                      child: _HeroMiniTile(label: 'Cartons', value: '$cartonsDispo', sub: '× 360 œufs'),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: _HeroMiniTile(label: 'Alvéoles', value: '$totalAlveoles', sub: '× 30 œufs'),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: _HeroMiniTile(label: 'Autres', value: '${_stockPetits + _stockSales}', sub: 'petits/sales'),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 14),
+                const SizedBox(height: 16),
                 SizedBox(
                   width: double.infinity,
                   child: ElevatedButton.icon(
@@ -181,14 +150,14 @@ class _CommercialStockOeufsTabState extends State<CommercialStockOeufsTab> {
                       backgroundColor: Colors.white,
                       foregroundColor: AppTheme.primaryGreen,
                       elevation: 0,
-                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      padding: const EdgeInsets.symmetric(vertical: 13),
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                     ),
                     onPressed: widget.onGoToVentes,
                     icon: const Icon(Icons.add_shopping_cart_rounded),
                     label: const Text(
-                      'Créer une vente maintenant',
-                      style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14.5),
+                      'Faire une vente maintenant',
+                      style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
                     ),
                   ),
                 ),
@@ -196,37 +165,84 @@ class _CommercialStockOeufsTabState extends State<CommercialStockOeufsTab> {
             ),
           ),
 
-          const SizedBox(height: 18),
+          const SizedBox(height: 16),
 
-          // 2. Simulateur rapide de devis client
+          // 2. Prix de vente officiel (1 seul tarif clair : l'alvéole)
           Card(
             margin: EdgeInsets.zero,
             child: Padding(
-              padding: const EdgeInsets.all(15),
+              padding: const EdgeInsets.all(16),
+              child: Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(11),
+                    decoration: BoxDecoration(
+                      color: AppTheme.surfaceTint,
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: const Icon(Icons.grid_view_rounded, color: AppTheme.primaryGreen, size: 26),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'Prix d\'une alvéole (30 œufs)',
+                          style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+                        ),
+                        Text(
+                          'Fixé par le Propriétaire / Chef d\'Élevage',
+                          style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    _formatFcfa(_prixAlveole),
+                    style: const TextStyle(
+                      fontSize: 17,
+                      fontWeight: FontWeight.w900,
+                      color: AppTheme.primaryGreen,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+
+          const SizedBox(height: 16),
+
+          // 3. Calculateur rapide de prix par alvéole
+          Card(
+            margin: EdgeInsets.zero,
+            child: Padding(
+              padding: const EdgeInsets.all(16),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Row(
                     children: [
-                      const Icon(Icons.calculate_outlined, color: AppTheme.primaryGreen, size: 21),
+                      const Icon(Icons.calculate_outlined, color: AppTheme.primaryGreen, size: 22),
                       const SizedBox(width: 8),
                       const Expanded(
                         child: Text(
-                          'Simulateur rapide de devis',
-                          style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800),
+                          'Calculer un prix rapide',
+                          style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
                         ),
                       ),
                       Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
                         decoration: BoxDecoration(
                           color: (stockSuffisant ? AppTheme.primaryGreen : AppTheme.dangerRed)
                               .withValues(alpha: 0.14),
                           borderRadius: BorderRadius.circular(14),
                         ),
                         child: Text(
-                          stockSuffisant ? 'Stock OK' : 'Insuffisant',
+                          stockSuffisant ? 'Stock OK' : 'Pas assez',
                           style: TextStyle(
-                            fontSize: 11,
+                            fontSize: 11.5,
                             fontWeight: FontWeight.w800,
                             color: stockSuffisant ? AppTheme.primaryGreen : AppTheme.dangerRed,
                           ),
@@ -234,68 +250,83 @@ class _CommercialStockOeufsTabState extends State<CommercialStockOeufsTab> {
                       ),
                     ],
                   ),
-                  const SizedBox(height: 12),
-                  _QuickStepper(
-                    label: 'Cartons (12 alv.)',
-                    value: _simCartons,
-                    onChanged: (v) => setState(() => _simCartons = v),
-                  ),
-                  const SizedBox(height: 8),
-                  _QuickStepper(
-                    label: 'Alvéoles (30 œufs)',
-                    value: _simAlveoles,
-                    onChanged: (v) => setState(() => _simAlveoles = v),
-                  ),
-                  const SizedBox(height: 8),
-                  _QuickStepper(
-                    label: 'Unités (1 œuf)',
-                    value: _simUnites,
-                    step: 5,
-                    onChanged: (v) => setState(() => _simUnites = v),
+                  const SizedBox(height: 14),
+                  Center(
+                    child: Text(
+                      '$_simAlveoles alvéole(s)',
+                      style: const TextStyle(
+                        fontSize: 26,
+                        fontWeight: FontWeight.w900,
+                        color: AppTheme.primaryGreen,
+                      ),
+                    ),
                   ),
                   const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _SimBtn(
+                          label: '-10',
+                          isAdd: false,
+                          onTap: () => setState(() => _simAlveoles = (_simAlveoles - 10).clamp(0, 1000)),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: _SimBtn(
+                          label: '-1',
+                          isAdd: false,
+                          onTap: () => setState(() => _simAlveoles = (_simAlveoles - 1).clamp(0, 1000)),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: _SimBtn(
+                          label: '+1',
+                          isAdd: true,
+                          onTap: () => setState(() => _simAlveoles = (_simAlveoles + 1).clamp(0, 1000)),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: _SimBtn(
+                          label: '+10',
+                          isAdd: true,
+                          onTap: () => setState(() => _simAlveoles = (_simAlveoles + 10).clamp(0, 1000)),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                     decoration: BoxDecoration(
                       color: stockSuffisant
                           ? AppTheme.surfaceTint
                           : AppTheme.dangerRed.withValues(alpha: 0.08),
-                      borderRadius: BorderRadius.circular(12),
+                      borderRadius: BorderRadius.circular(14),
                     ),
                     child: Row(
                       children: [
                         Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'Estimation ($simOeufs œufs)',
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  color: Colors.grey.shade700,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                              Text(
-                                _formatFcfa(simMontant),
-                                style: TextStyle(
-                                  fontSize: 18,
-                                  fontWeight: FontWeight.w900,
-                                  color: stockSuffisant ? AppTheme.primaryGreen : AppTheme.dangerRed,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        if (!stockSuffisant)
-                          Text(
-                            'Max : $_stockOeufsDispo œufs',
-                            style: const TextStyle(
-                              fontSize: 12,
+                          child: Text(
+                            'Prix total (${_simAlveoles * 30} œufs)',
+                            style: TextStyle(
+                              fontSize: 13.5,
                               fontWeight: FontWeight.w700,
-                              color: AppTheme.dangerRed,
+                              color: Colors.grey.shade800,
                             ),
                           ),
+                        ),
+                        Text(
+                          _formatFcfa(simMontant),
+                          style: TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w900,
+                            color: stockSuffisant ? AppTheme.primaryGreen : AppTheme.dangerRed,
+                          ),
+                        ),
                       ],
                     ),
                   ),
@@ -306,48 +337,10 @@ class _CommercialStockOeufsTabState extends State<CommercialStockOeufsTab> {
 
           const SizedBox(height: 18),
 
-          // 3. Grille Tarifaire Officielle (lecture seule)
+          // 4. Entrées et sorties d'aujourd'hui
           const Text(
-            'Grille tarifaire officielle',
-            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            'Tarifs en vigueur configurés par le Propriétaire / Chef d\'Élevage',
-            style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
-          ),
-          const SizedBox(height: 10),
-
-          _TarifTile(
-            label: 'Carton (12 alvéoles / 360 œufs)',
-            sub: 'Vente en gros',
-            price: _formatFcfa(_prixCarton),
-            icon: Icons.inventory_2_outlined,
-            color: AppTheme.accentAmber,
-          ),
-          const SizedBox(height: 8),
-          _TarifTile(
-            label: 'Alvéole (30 œufs)',
-            sub: 'Format standard',
-            price: _formatFcfa(_prixAlveole),
-            icon: Icons.grid_view_rounded,
-            color: AppTheme.primaryGreen,
-          ),
-          const SizedBox(height: 8),
-          _TarifTile(
-            label: 'Unité (1 œuf)',
-            sub: 'Vente au détail',
-            price: _formatFcfa(_prixUnite),
-            icon: Icons.egg_outlined,
-            color: AppTheme.infoBlue,
-          ),
-
-          const SizedBox(height: 18),
-
-          // 4. Mouvements d'œufs du jour
-          const Text(
-            'Mouvements du stock aujourd\'hui',
-            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+            'Entrées et sorties d\'aujourd\'hui',
+            style: TextStyle(fontSize: 16.5, fontWeight: FontWeight.w800),
           ),
           const SizedBox(height: 8),
 
@@ -386,7 +379,7 @@ class _CommercialStockOeufsTabState extends State<CommercialStockOeufsTab> {
                       _mouvementsJour[i].deltaLabel,
                       style: TextStyle(
                         fontWeight: FontWeight.w800,
-                        fontSize: 12.5,
+                        fontSize: 13,
                         color: _mouvementsJour[i].isEntree
                             ? AppTheme.primaryGreen
                             : Colors.black87,
@@ -405,131 +398,36 @@ class _CommercialStockOeufsTabState extends State<CommercialStockOeufsTab> {
   }
 }
 
-class _HeroMiniTile extends StatelessWidget {
-  const _HeroMiniTile({required this.label, required this.value, required this.sub});
-
-  final String label;
-  final String value;
-  final String sub;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.16),
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(label, style: const TextStyle(color: Colors.white70, fontSize: 11)),
-          const SizedBox(height: 2),
-          Text(
-            value,
-            style: const TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w900),
-          ),
-          Text(
-            sub,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(color: Colors.white70, fontSize: 10.5),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _QuickStepper extends StatelessWidget {
-  const _QuickStepper({
+class _SimBtn extends StatelessWidget {
+  const _SimBtn({
     required this.label,
-    required this.value,
-    required this.onChanged,
-    this.step = 1,
+    required this.isAdd,
+    required this.onTap,
   });
 
   final String label;
-  final int value;
-  final ValueChanged<int> onChanged;
-  final int step;
+  final bool isAdd;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Expanded(
-          child: Text(label, style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600)),
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(14),
+      child: Container(
+        height: 46,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: isAdd ? AppTheme.primaryGreen : AppTheme.surfaceTint,
+          borderRadius: BorderRadius.circular(14),
         ),
-        IconButton.filledTonal(
-          visualDensity: VisualDensity.compact,
-          onPressed: value >= step ? () => onChanged(value - step) : null,
-          icon: const Icon(Icons.remove_rounded, size: 18),
-        ),
-        SizedBox(
-          width: 38,
-          child: Text(
-            '$value',
-            textAlign: TextAlign.center,
-            style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 16.5,
+            fontWeight: FontWeight.w900,
+            color: isAdd ? Colors.white : AppTheme.primaryGreen,
           ),
-        ),
-        IconButton.filled(
-          visualDensity: VisualDensity.compact,
-          onPressed: () => onChanged(value + step),
-          icon: const Icon(Icons.add_rounded, size: 18),
-        ),
-      ],
-    );
-  }
-}
-
-class _TarifTile extends StatelessWidget {
-  const _TarifTile({
-    required this.label,
-    required this.sub,
-    required this.price,
-    required this.icon,
-    required this.color,
-  });
-
-  final String label;
-  final String sub;
-  final String price;
-  final IconData icon;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    return Card(
-      margin: EdgeInsets.zero,
-      child: Padding(
-        padding: const EdgeInsets.all(13),
-        child: Row(
-          children: [
-            Container(
-              padding: const EdgeInsets.all(9),
-              decoration: BoxDecoration(
-                color: color.withValues(alpha: 0.12),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Icon(icon, color: color, size: 21),
-            ),
-            const SizedBox(width: 11),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(label, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800)),
-                  Text(sub, style: TextStyle(fontSize: 12, color: Colors.grey.shade600)),
-                ],
-              ),
-            ),
-            const SizedBox(width: 8),
-            Text(
-              price,
-              style: TextStyle(fontSize: 15, fontWeight: FontWeight.w900, color: color),
-            ),
-          ],
         ),
       ),
     );

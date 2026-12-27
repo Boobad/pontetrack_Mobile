@@ -150,14 +150,14 @@ class _CommercialCreancesTabState extends State<CommercialCreancesTab> {
                       Expanded(
                         child: OutlinedButton(
                           style: OutlinedButton.styleFrom(
-                            minimumSize: const Size(0, 38),
+                            minimumSize: const Size(0, 42),
                             padding: const EdgeInsets.symmetric(horizontal: 8),
                           ),
                           onPressed: () {
                             final half = (reste / 2).round();
                             setModalState(() => montantCtrl.text = '$half');
                           },
-                          child: const Text('50 %', style: TextStyle(fontSize: 13)),
+                          child: const Text('La moitié', style: TextStyle(fontSize: 13.5)),
                         ),
                       ),
                       const SizedBox(width: 8),
@@ -166,12 +166,12 @@ class _CommercialCreancesTabState extends State<CommercialCreancesTab> {
                           style: FilledButton.styleFrom(
                             backgroundColor: AppTheme.surfaceTint,
                             foregroundColor: AppTheme.primaryGreen,
-                            minimumSize: const Size(0, 38),
+                            minimumSize: const Size(0, 42),
                           ),
                           onPressed: () {
                             setModalState(() => montantCtrl.text = '$reste');
                           },
-                          child: const Text('Solder tout', style: TextStyle(fontSize: 13)),
+                          child: const Text('Tout payer', style: TextStyle(fontSize: 13.5)),
                         ),
                       ),
                     ],
@@ -186,30 +186,33 @@ class _CommercialCreancesTabState extends State<CommercialCreancesTab> {
                     ),
                   ),
                   const SizedBox(height: 12),
-                  DropdownButtonFormField<String>(
-                    initialValue: selectedMode,
-                    isExpanded: true,
-                    decoration: const InputDecoration(
-                      labelText: 'Mode de règlement',
-                      prefixIcon: Icon(Icons.account_balance_wallet_outlined),
-                    ),
-                    items: const [
-                      DropdownMenuItem(
-                        value: 'ESPECES',
-                        child: Text('Espèces', overflow: TextOverflow.ellipsis),
-                      ),
-                      DropdownMenuItem(
-                        value: 'MOBILE_MONEY',
-                        child: Text('Mobile Money (Orange / Moov / Wave)', overflow: TextOverflow.ellipsis),
-                      ),
-                      DropdownMenuItem(
-                        value: 'VIREMENT',
-                        child: Text('Virement bancaire', overflow: TextOverflow.ellipsis),
-                      ),
-                    ],
-                    onChanged: (v) {
-                      if (v != null) setModalState(() => selectedMode = v);
-                    },
+                  const Text(
+                    'Comment paie le client ?',
+                    style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700),
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: const [
+                      ('ESPECES', 'Espèces'),
+                      ('MOBILE_MONEY', 'Mobile Money'),
+                      ('VIREMENT', 'Virement'),
+                    ].map((entry) {
+                      final active = selectedMode == entry.$1;
+                      return ChoiceChip(
+                        label: Text(entry.$2),
+                        selected: active,
+                        selectedColor: AppTheme.primaryGreen,
+                        checkmarkColor: Colors.white,
+                        backgroundColor: Colors.white,
+                        labelStyle: TextStyle(
+                          color: active ? Colors.white : Colors.black87,
+                          fontWeight: FontWeight.w700,
+                        ),
+                        onSelected: (_) => setModalState(() => selectedMode = entry.$1),
+                      );
+                    }).toList(),
                   ),
                   const SizedBox(height: 12),
                   TextField(
@@ -332,7 +335,7 @@ class _CommercialCreancesTabState extends State<CommercialCreancesTab> {
               ),
               const SizedBox(height: 14),
               Text(
-                'Relancer ${item.clientNom}',
+                'Envoyer un rappel à ${item.clientNom}',
                 style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
               ),
               Text(
@@ -422,8 +425,8 @@ class _CommercialCreancesTabState extends State<CommercialCreancesTab> {
                 children: [
                   const Expanded(
                     child: Text(
-                      'Total créances à recouvrer',
-                      style: TextStyle(color: Colors.white70, fontSize: 12.5, fontWeight: FontWeight.w600),
+                      'Argent à récupérer (Impayés)',
+                      style: TextStyle(color: Colors.white70, fontSize: 13, fontWeight: FontWeight.w600),
                     ),
                   ),
                   Container(
@@ -433,7 +436,7 @@ class _CommercialCreancesTabState extends State<CommercialCreancesTab> {
                       borderRadius: BorderRadius.circular(20),
                     ),
                     child: Text(
-                      '${openCreances.length} facture(s)',
+                      '${openCreances.length} impayé(s)',
                       style: const TextStyle(color: Colors.white, fontSize: 11.5, fontWeight: FontWeight.w700),
                     ),
                   ),
@@ -456,7 +459,7 @@ class _CommercialCreancesTabState extends State<CommercialCreancesTab> {
                   const SizedBox(width: 8),
                   Expanded(
                     child: _HeroMiniStat(
-                      label: 'Encaissé (récents)',
+                      label: 'Déjà reçu',
                       value: _formatFcfa(totalEncaisseRecents),
                     ),
                   ),
@@ -538,8 +541,8 @@ class _CommercialCreancesTabState extends State<CommercialCreancesTab> {
 
         // 4. Historique des derniers encaissements
         const Text(
-          'Derniers encaissements reçus',
-          style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+          'Derniers paiements reçus',
+          style: TextStyle(fontSize: 16.5, fontWeight: FontWeight.w800),
         ),
         const SizedBox(height: 8),
 

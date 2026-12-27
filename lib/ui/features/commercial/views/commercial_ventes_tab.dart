@@ -1,10 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 import '../../../../core/theme/app_theme.dart';
 
-/// Page 1 du Commercial : Ventes, Facturation Multi-Formats & Aperçu Facture PDF.
-/// Le Commercial applique les tarifs officiels (Unité / Alvéole / Carton) définis par
-/// le Propriétaire ou le Chef d'Élevage, peut accorder une remise, encaisser (espèces,
-/// Mobile Money, virement) ou vendre à crédit, et générer la facture PDF.
+/// Page 1 du Commercial : Ventes & Reçus PDF (100 % en Alvéoles de 30 œufs).
+/// Interface ultra-simple et rapide : choix du client, nombre d'alvéoles avec gros boutons
+/// -10 / -1 / +1 / +10, mode de paiement direct et calcul automatique du total.
 class CommercialVentesTab extends StatefulWidget {
   const CommercialVentesTab({super.key});
 
@@ -13,9 +12,7 @@ class CommercialVentesTab extends StatefulWidget {
 }
 
 class _CommercialVentesTabState extends State<CommercialVentesTab> {
-  static const int _prixCarton = 29000;
   static const int _prixAlveole = 2500;
-  static const int _prixUnite = 100;
 
   static const _clients = [
     'Supermarché Étoile (Grossiste)',
@@ -33,7 +30,7 @@ class _CommercialVentesTabState extends State<CommercialVentesTab> {
   ];
 
   int _periodIndex = 0; // 0: Aujourd'hui, 1: 7 jours, 2: Ce mois
-  String _statusFilter = 'Toutes'; // Toutes | Payées | Partielles | Crédit | Annulées
+  String _statusFilter = 'Toutes'; // Toutes | Payées | En partie | Impayées | Annulées
 
   final List<_CommercialVente> _ventes = [
     _CommercialVente(
@@ -42,9 +39,7 @@ class _CommercialVentesTabState extends State<CommercialVentesTab> {
       clientCategorie: 'Grossiste',
       dateLabel: 'Aujourd\'hui • 14:20',
       isToday: true,
-      cartons: 5,
-      alveoles: 2,
-      unites: 0,
+      alveoles: 60,
       remiseFcfa: 5000,
       montantTotal: 145000,
       montantPaye: 145000,
@@ -57,10 +52,8 @@ class _CommercialVentesTabState extends State<CommercialVentesTab> {
       clientCategorie: 'Revendeur',
       dateLabel: 'Aujourd\'hui • 10:45',
       isToday: true,
-      cartons: 2,
-      alveoles: 4,
-      unites: 0,
-      remiseFcfa: 0,
+      alveoles: 28,
+      remiseFcfa: 2000,
       montantTotal: 68000,
       montantPaye: 40000,
       modePaiement: 'ESPECES',
@@ -72,10 +65,8 @@ class _CommercialVentesTabState extends State<CommercialVentesTab> {
       clientCategorie: 'Grossiste',
       dateLabel: 'Hier • 16:30',
       isToday: false,
-      cartons: 6,
-      alveoles: 0,
-      unites: 0,
-      remiseFcfa: 4000,
+      alveoles: 70,
+      remiseFcfa: 5000,
       montantTotal: 170000,
       montantPaye: 0,
       modePaiement: 'CREDIT',
@@ -87,12 +78,10 @@ class _CommercialVentesTabState extends State<CommercialVentesTab> {
       clientCategorie: 'Particulier',
       dateLabel: 'Hier • 11:15',
       isToday: false,
-      cartons: 0,
-      alveoles: 3,
-      unites: 15,
+      alveoles: 4,
       remiseFcfa: 0,
-      montantTotal: 9000,
-      montantPaye: 9000,
+      montantTotal: 10000,
+      montantPaye: 10000,
       modePaiement: 'ESPECES',
       statut: 'PAYEE',
     ),
@@ -102,11 +91,9 @@ class _CommercialVentesTabState extends State<CommercialVentesTab> {
       clientCategorie: 'Revendeur',
       dateLabel: '24/12 • 09:50',
       isToday: false,
-      cartons: 1,
-      alveoles: 0,
-      unites: 0,
+      alveoles: 12,
       remiseFcfa: 0,
-      montantTotal: 29000,
+      montantTotal: 30000,
       montantPaye: 0,
       modePaiement: 'ESPECES',
       statut: 'ANNULEE',
@@ -125,8 +112,8 @@ class _CommercialVentesTabState extends State<CommercialVentesTab> {
     final base = _scopedByPeriod;
     return switch (_statusFilter) {
       'Payées' => base.where((v) => v.statut == 'PAYEE').toList(),
-      'Partielles' => base.where((v) => v.statut == 'PARTIELLE').toList(),
-      'Crédit' => base.where((v) => v.statut == 'CREDIT').toList(),
+      'En partie' => base.where((v) => v.statut == 'PARTIELLE').toList(),
+      'Impayées' => base.where((v) => v.statut == 'CREDIT').toList(),
       'Annulées' => base.where((v) => v.statut == 'ANNULEE').toList(),
       _ => base,
     };
@@ -149,7 +136,7 @@ class _CommercialVentesTabState extends State<CommercialVentesTab> {
     return switch (mode) {
       'ESPECES' => 'Espèces',
       'MOBILE_MONEY' => 'Mobile Money',
-      'VIREMENT' => 'Virement bancaire',
+      'VIREMENT' => 'Virement',
       'CREDIT' => 'À crédit',
       _ => mode,
     };
@@ -157,9 +144,9 @@ class _CommercialVentesTabState extends State<CommercialVentesTab> {
 
   static String _statutLabel(String statut) {
     return switch (statut) {
-      'PAYEE' => 'Payée',
-      'PARTIELLE' => 'Partielle',
-      'CREDIT' => 'Crédit',
+      'PAYEE' => 'Payée ✓',
+      'PARTIELLE' => 'En partie',
+      'CREDIT' => 'Impayée',
       'ANNULEE' => 'Annulée',
       _ => statut,
     };
@@ -177,33 +164,40 @@ class _CommercialVentesTabState extends State<CommercialVentesTab> {
 
   void _openNewVenteModal() {
     String selectedClient = _clients.first;
-    int cartons = 1;
-    int alveoles = 0;
-    int unites = 0;
+    int alveoles = 10;
     String modePaiement = 'ESPECES';
     final remiseCtrl = TextEditingController(text: '0');
-    final verseCtrl = TextEditingController(text: '$_prixCarton');
+    final verseCtrl = TextEditingController(text: '${10 * _prixAlveole}');
     bool verseTouched = false;
-
-    int computeSousTotal() => cartons * _prixCarton + alveoles * _prixAlveole + unites * _prixUnite;
 
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
       ),
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setModalState) {
-          final sousTotal = computeSousTotal();
+          final sousTotal = alveoles * _prixAlveole;
           final remise = (int.tryParse(remiseCtrl.text.trim()) ?? 0).clamp(0, sousTotal);
           final netAPayer = (sousTotal - remise).clamp(0, 999999999);
-          final totalOeufs = cartons * 360 + alveoles * 30 + unites;
 
           void syncVerseAuto() {
             if (!verseTouched) {
               verseCtrl.text = modePaiement == 'CREDIT' ? '0' : '$netAPayer';
             }
+          }
+
+          void updateAlveoles(int nextVal) {
+            setModalState(() {
+              alveoles = nextVal.clamp(0, 5000);
+              final nextSousTotal = alveoles * _prixAlveole;
+              final nextRemise = (int.tryParse(remiseCtrl.text.trim()) ?? 0).clamp(0, nextSousTotal);
+              final nextNet = (nextSousTotal - nextRemise).clamp(0, 999999999);
+              if (!verseTouched) {
+                verseCtrl.text = modePaiement == 'CREDIT' ? '0' : '$nextNet';
+              }
+            });
           }
 
           return SafeArea(
@@ -232,19 +226,19 @@ class _CommercialVentesTabState extends State<CommercialVentesTab> {
                     const SizedBox(height: 14),
                     const Text(
                       'Nouvelle vente d\'œufs',
-                      style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+                      style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900),
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      'Tarifs officiels : ${_formatFcfa(_prixCarton)}/carton • ${_formatFcfa(_prixAlveole)}/alv. • $_prixUnite F/u',
-                      style: TextStyle(fontSize: 12, color: Colors.grey.shade700),
+                      'Prix officiel : ${_formatFcfa(_prixAlveole)} par alvéole (30 œufs)',
+                      style: TextStyle(fontSize: 13, color: Colors.grey.shade700),
                     ),
                     const SizedBox(height: 14),
                     DropdownButtonFormField<String>(
                       initialValue: selectedClient,
                       isExpanded: true,
                       decoration: const InputDecoration(
-                        labelText: 'Client',
+                        labelText: 'Qui achète ? (Client)',
                         prefixIcon: Icon(Icons.person_outline_rounded),
                       ),
                       items: _clients
@@ -259,99 +253,139 @@ class _CommercialVentesTabState extends State<CommercialVentesTab> {
                         if (v != null) setModalState(() => selectedClient = v);
                       },
                     ),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 16),
 
-                    // Sélecteurs multi-formats
-                    _FormatStepperRow(
-                      label: 'Cartons (12 alv.)',
-                      unitPriceLabel: _formatFcfa(_prixCarton),
-                      value: cartons,
-                      onChanged: (v) {
-                        setModalState(() {
-                          cartons = v;
-                          syncVerseAuto();
-                        });
-                      },
+                    // Gros bloc unique Nombre d'alvéoles
+                    Container(
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF6F8F5),
+                        borderRadius: BorderRadius.circular(18),
+                        border: Border.all(color: const Color(0xFFE0EAE0)),
+                      ),
+                      child: Column(
+                        children: [
+                          const Text(
+                            'Nombre d\'alvéoles',
+                            style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            '$alveoles',
+                            style: const TextStyle(
+                              fontSize: 44,
+                              fontWeight: FontWeight.w900,
+                              color: AppTheme.primaryGreen,
+                              height: 1.05,
+                            ),
+                          ),
+                          Text(
+                            'alvéole(s)  •  ${alveoles * 30} œufs',
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                              color: Colors.grey.shade700,
+                            ),
+                          ),
+                          const SizedBox(height: 14),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: _AlvStepBtn(
+                                  label: '-10',
+                                  isAdd: false,
+                                  onTap: () => updateAlveoles(alveoles - 10),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: _AlvStepBtn(
+                                  label: '-1',
+                                  isAdd: false,
+                                  onTap: () => updateAlveoles(alveoles - 1),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: _AlvStepBtn(
+                                  label: '+1',
+                                  isAdd: true,
+                                  onTap: () => updateAlveoles(alveoles + 1),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: _AlvStepBtn(
+                                  label: '+10',
+                                  isAdd: true,
+                                  onTap: () => updateAlveoles(alveoles + 10),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+
+                    const SizedBox(height: 14),
+                    const Text(
+                      'Comment paie le client ?',
+                      style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
                     ),
                     const SizedBox(height: 8),
-                    _FormatStepperRow(
-                      label: 'Alvéoles (30 œufs)',
-                      unitPriceLabel: _formatFcfa(_prixAlveole),
-                      value: alveoles,
-                      onChanged: (v) {
-                        setModalState(() {
-                          alveoles = v;
-                          syncVerseAuto();
-                        });
-                      },
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: _modesPaiement.map((m) {
+                        final selected = modePaiement == m;
+                        final chipColor = m == 'CREDIT' ? AppTheme.dangerRed : AppTheme.primaryGreen;
+                        return ChoiceChip(
+                          label: Text(_modeLabel(m)),
+                          selected: selected,
+                          selectedColor: chipColor,
+                          checkmarkColor: Colors.white,
+                          backgroundColor: Colors.white,
+                          labelStyle: TextStyle(
+                            color: selected ? Colors.white : Colors.black87,
+                            fontWeight: FontWeight.w700,
+                          ),
+                          onSelected: (_) {
+                            setModalState(() {
+                              modePaiement = m;
+                              verseTouched = false;
+                              verseCtrl.text = m == 'CREDIT' ? '0' : '$netAPayer';
+                            });
+                          },
+                        );
+                      }).toList(),
                     ),
-                    const SizedBox(height: 8),
-                    _FormatStepperRow(
-                      label: 'Unités (1 œuf)',
-                      unitPriceLabel: _formatFcfa(_prixUnite),
-                      value: unites,
-                      step: 5,
-                      onChanged: (v) {
-                        setModalState(() {
-                          unites = v;
-                          syncVerseAuto();
-                        });
-                      },
-                    ),
-
                     const SizedBox(height: 12),
-
                     Row(
                       children: [
+                        Expanded(
+                          child: TextField(
+                            controller: verseCtrl,
+                            keyboardType: TextInputType.number,
+                            decoration: const InputDecoration(
+                              labelText: 'Argent reçu (FCFA)',
+                              prefixIcon: Icon(Icons.payments_outlined),
+                            ),
+                            onChanged: (_) => setModalState(() => verseTouched = true),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
                         Expanded(
                           child: TextField(
                             controller: remiseCtrl,
                             keyboardType: TextInputType.number,
                             decoration: const InputDecoration(
-                              labelText: 'Remise (FCFA)',
+                              labelText: 'Réduction (FCFA)',
                               prefixIcon: Icon(Icons.discount_outlined),
                             ),
                             onChanged: (_) => setModalState(() => syncVerseAuto()),
                           ),
                         ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: DropdownButtonFormField<String>(
-                            initialValue: modePaiement,
-                            isExpanded: true,
-                            decoration: const InputDecoration(
-                              labelText: 'Paiement',
-                              prefixIcon: Icon(Icons.payments_outlined),
-                            ),
-                            items: _modesPaiement
-                                .map(
-                                  (m) => DropdownMenuItem(
-                                    value: m,
-                                    child: Text(_modeLabel(m), overflow: TextOverflow.ellipsis),
-                                  ),
-                                )
-                                .toList(),
-                            onChanged: (v) {
-                              if (v == null) return;
-                              setModalState(() {
-                                modePaiement = v;
-                                verseTouched = false;
-                                verseCtrl.text = v == 'CREDIT' ? '0' : '$netAPayer';
-                              });
-                            },
-                          ),
-                        ),
                       ],
-                    ),
-                    const SizedBox(height: 12),
-                    TextField(
-                      controller: verseCtrl,
-                      keyboardType: TextInputType.number,
-                      decoration: const InputDecoration(
-                        labelText: 'Montant encaissé maintenant (FCFA)',
-                        prefixIcon: Icon(Icons.account_balance_wallet_outlined),
-                      ),
-                      onChanged: (_) => setModalState(() => verseTouched = true),
                     ),
 
                     const SizedBox(height: 14),
@@ -361,24 +395,25 @@ class _CommercialVentesTabState extends State<CommercialVentesTab> {
                       padding: const EdgeInsets.all(14),
                       decoration: BoxDecoration(
                         color: AppTheme.surfaceTint,
-                        borderRadius: BorderRadius.circular(14),
+                        borderRadius: BorderRadius.circular(16),
                       ),
                       child: Column(
                         children: [
-                          _ReceiptRow(label: 'Quantité totale', value: '$totalOeufs œufs'),
-                          const SizedBox(height: 4),
-                          _ReceiptRow(label: 'Sous-total', value: _formatFcfa(sousTotal)),
+                          _ReceiptRow(
+                            label: '$alveoles alvéole(s) × ${_formatFcfa(_prixAlveole)}',
+                            value: _formatFcfa(sousTotal),
+                          ),
                           if (remise > 0) ...[
                             const SizedBox(height: 4),
                             _ReceiptRow(
-                              label: 'Remise accordée',
+                              label: 'Réduction',
                               value: '- ${_formatFcfa(remise)}',
                               valueColor: AppTheme.accentAmber,
                             ),
                           ],
                           const Divider(height: 14),
                           _ReceiptRow(
-                            label: 'Net à payer',
+                            label: 'Total à payer',
                             value: _formatFcfa(netAPayer),
                             isBold: true,
                             valueColor: AppTheme.primaryGreen,
@@ -391,7 +426,7 @@ class _CommercialVentesTabState extends State<CommercialVentesTab> {
                     SizedBox(
                       width: double.infinity,
                       child: FilledButton.icon(
-                        onPressed: totalOeufs == 0
+                        onPressed: alveoles == 0
                             ? null
                             : () {
                                 final paye = (int.tryParse(verseCtrl.text.trim()) ?? 0)
@@ -422,9 +457,7 @@ class _CommercialVentesTabState extends State<CommercialVentesTab> {
                                       clientCategorie: catClient,
                                       dateLabel: 'Aujourd\'hui • $hh:$mm',
                                       isToday: true,
-                                      cartons: cartons,
                                       alveoles: alveoles,
-                                      unites: unites,
                                       remiseFcfa: remise,
                                       montantTotal: netAPayer,
                                       montantPaye: paye,
@@ -436,14 +469,16 @@ class _CommercialVentesTabState extends State<CommercialVentesTab> {
                                 Navigator.pop(ctx);
                                 ScaffoldMessenger.of(context).showSnackBar(
                                   SnackBar(
-                                    content: Text('Facture $facNum enregistrée (${_formatFcfa(netAPayer)}).'),
+                                    content: Text(
+                                      'Vente $facNum enregistrée ($alveoles alvéoles • ${_formatFcfa(netAPayer)}).',
+                                    ),
                                     backgroundColor: AppTheme.primaryGreen,
                                     behavior: SnackBarBehavior.floating,
                                   ),
                                 );
                               },
-                        icon: const Icon(Icons.receipt_long_rounded),
-                        label: const Text('Valider la vente & Facturer'),
+                        icon: const Icon(Icons.check_circle_rounded),
+                        label: const Text('Valider la vente'),
                       ),
                     ),
                   ],
@@ -492,12 +527,12 @@ class _CommercialVentesTabState extends State<CommercialVentesTab> {
                 ),
                 const SizedBox(height: 14),
                 Text(
-                  'Encaisser • ${vente.numeroFacture}',
+                  'Encaisser • ${vente.clientNom}',
                   style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  '${vente.clientNom} • Reste à payer : ${_formatFcfa(reste)}',
+                  '${vente.numeroFacture} • Reste à payer : ${_formatFcfa(reste)}',
                   style: TextStyle(fontSize: 13, color: Colors.grey.shade700),
                 ),
                 const SizedBox(height: 14),
@@ -505,26 +540,33 @@ class _CommercialVentesTabState extends State<CommercialVentesTab> {
                   controller: montantCtrl,
                   keyboardType: TextInputType.number,
                   decoration: const InputDecoration(
-                    labelText: 'Montant encaissé (FCFA)',
+                    labelText: 'Argent reçu (FCFA)',
                     prefixIcon: Icon(Icons.payments_outlined),
                   ),
                 ),
                 const SizedBox(height: 12),
-                DropdownButtonFormField<String>(
-                  initialValue: selectedMode,
-                  isExpanded: true,
-                  decoration: const InputDecoration(
-                    labelText: 'Mode d\'encaissement',
-                    prefixIcon: Icon(Icons.account_balance_wallet_outlined),
-                  ),
-                  items: const [
-                    DropdownMenuItem(value: 'ESPECES', child: Text('Espèces')),
-                    DropdownMenuItem(value: 'MOBILE_MONEY', child: Text('Mobile Money')),
-                    DropdownMenuItem(value: 'VIREMENT', child: Text('Virement bancaire')),
-                  ],
-                  onChanged: (v) {
-                    if (v != null) setModalState(() => selectedMode = v);
-                  },
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: const [
+                    ('ESPECES', 'Espèces'),
+                    ('MOBILE_MONEY', 'Mobile Money'),
+                    ('VIREMENT', 'Virement'),
+                  ].map((entry) {
+                    final active = selectedMode == entry.$1;
+                    return ChoiceChip(
+                      label: Text(entry.$2),
+                      selected: active,
+                      selectedColor: AppTheme.primaryGreen,
+                      checkmarkColor: Colors.white,
+                      backgroundColor: Colors.white,
+                      labelStyle: TextStyle(
+                        color: active ? Colors.white : Colors.black87,
+                        fontWeight: FontWeight.w700,
+                      ),
+                      onSelected: (_) => setModalState(() => selectedMode = entry.$1),
+                    );
+                  }).toList(),
                 ),
                 const SizedBox(height: 16),
                 SizedBox(
@@ -552,14 +594,14 @@ class _CommercialVentesTabState extends State<CommercialVentesTab> {
                       Navigator.pop(ctx);
                       ScaffoldMessenger.of(context).showSnackBar(
                         SnackBar(
-                          content: Text('Encaissement de ${_formatFcfa(encaisse)} enregistré.'),
+                          content: Text('Paiement de ${_formatFcfa(encaisse)} enregistré.'),
                           backgroundColor: AppTheme.primaryGreen,
                           behavior: SnackBarBehavior.floating,
                         ),
                       );
                     },
                     icon: const Icon(Icons.check_circle_outline_rounded),
-                    label: const Text('Confirmer l\'encaissement'),
+                    label: const Text('Confirmer le paiement'),
                   ),
                 ),
               ],
@@ -581,14 +623,14 @@ class _CommercialVentesTabState extends State<CommercialVentesTab> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'Le stock de ${vente.totalOeufs} œufs sera automatiquement recrédité.',
+              'Les ${vente.alveoles} alvéole(s) seront remises dans le stock.',
               style: TextStyle(fontSize: 13, color: Colors.grey.shade700),
             ),
             const SizedBox(height: 12),
             TextField(
               controller: motifCtrl,
               decoration: const InputDecoration(
-                labelText: 'Motif d\'annulation (obligatoire)',
+                labelText: 'Pourquoi annuler ?',
                 hintText: 'Ex : Commande annulée par le client',
               ),
             ),
@@ -619,7 +661,7 @@ class _CommercialVentesTabState extends State<CommercialVentesTab> {
       });
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Facture ${vente.numeroFacture} annulée et stock d\'œufs recrédité.'),
+          content: Text('Vente ${vente.numeroFacture} annulée et alvéoles remises en stock.'),
           behavior: SnackBarBehavior.floating,
         ),
       );
@@ -660,7 +702,7 @@ class _CommercialVentesTabState extends State<CommercialVentesTab> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'Facture ${vente.numeroFacture}',
+                          'Reçu ${vente.numeroFacture}',
                           style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
                         ),
                         Text(
@@ -681,7 +723,7 @@ class _CommercialVentesTabState extends State<CommercialVentesTab> {
                 padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
                   color: Colors.white,
-                  borderRadius: BorderRadius.circular(14),
+                  borderRadius: BorderRadius.circular(16),
                   border: Border.all(color: Colors.grey.shade300),
                 ),
                 child: Column(
@@ -691,50 +733,35 @@ class _CommercialVentesTabState extends State<CommercialVentesTab> {
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         const Text(
-                          'PonteTrack • Facture Officielle',
+                          'PonteTrack • Reçu de vente',
                           style: TextStyle(fontWeight: FontWeight.w800, color: AppTheme.primaryGreen),
                         ),
                         Text(vente.dateLabel, style: TextStyle(fontSize: 11.5, color: Colors.grey.shade600)),
                       ],
                     ),
                     const Divider(height: 18),
-                    if (vente.cartons > 0)
-                      _ReceiptRow(
-                        label: '${vente.cartons} Carton(s) × ${_formatFcfa(_prixCarton)}',
-                        value: _formatFcfa(vente.cartons * _prixCarton),
-                      ),
-                    if (vente.alveoles > 0) ...[
-                      const SizedBox(height: 5),
-                      _ReceiptRow(
-                        label: '${vente.alveoles} Alvéole(s) × ${_formatFcfa(_prixAlveole)}',
-                        value: _formatFcfa(vente.alveoles * _prixAlveole),
-                      ),
-                    ],
-                    if (vente.unites > 0) ...[
-                      const SizedBox(height: 5),
-                      _ReceiptRow(
-                        label: '${vente.unites} Unité(s) × ${_formatFcfa(_prixUnite)}',
-                        value: _formatFcfa(vente.unites * _prixUnite),
-                      ),
-                    ],
+                    _ReceiptRow(
+                      label: '${vente.alveoles} Alvéole(s) × ${_formatFcfa(_prixAlveole)}',
+                      value: _formatFcfa(vente.alveoles * _prixAlveole),
+                    ),
                     if (vente.remiseFcfa > 0) ...[
                       const SizedBox(height: 5),
                       _ReceiptRow(
-                        label: 'Remise commerciale',
+                        label: 'Réduction',
                         value: '- ${_formatFcfa(vente.remiseFcfa)}',
                         valueColor: AppTheme.accentAmber,
                       ),
                     ],
                     const Divider(height: 18),
                     _ReceiptRow(
-                      label: 'TOTAL NET',
+                      label: 'TOTAL À PAYER',
                       value: _formatFcfa(vente.montantTotal),
                       isBold: true,
                       valueColor: AppTheme.primaryGreen,
                     ),
                     const SizedBox(height: 5),
                     _ReceiptRow(
-                      label: 'Montant réglé (${_modeLabel(vente.modePaiement)})',
+                      label: 'Payé (${_modeLabel(vente.modePaiement)})',
                       value: _formatFcfa(vente.montantPaye),
                     ),
                     if (vente.resteAPayer > 0 && vente.statut != 'ANNULEE') ...[
@@ -754,6 +781,7 @@ class _CommercialVentesTabState extends State<CommercialVentesTab> {
                 children: [
                   Expanded(
                     child: OutlinedButton(
+                      style: OutlinedButton.styleFrom(minimumSize: const Size(0, 46)),
                       onPressed: () => Navigator.pop(ctx),
                       child: const Text('Fermer'),
                     ),
@@ -761,11 +789,12 @@ class _CommercialVentesTabState extends State<CommercialVentesTab> {
                   const SizedBox(width: 10),
                   Expanded(
                     child: FilledButton.icon(
+                      style: FilledButton.styleFrom(minimumSize: const Size(0, 46)),
                       onPressed: () {
                         Navigator.pop(ctx);
                         ScaffoldMessenger.of(context).showSnackBar(
                           SnackBar(
-                            content: Text('Facture ${vente.numeroFacture}.pdf prête au partage (aperçu UI).'),
+                            content: Text('Reçu ${vente.numeroFacture}.pdf prêt à partager (aperçu UI).'),
                             backgroundColor: AppTheme.primaryGreen,
                             behavior: SnackBarBehavior.floating,
                           ),
@@ -830,7 +859,7 @@ class _CommercialVentesTabState extends State<CommercialVentesTab> {
               end: Alignment.bottomRight,
               colors: [AppTheme.primaryGreen, AppTheme.primaryLight],
             ),
-            borderRadius: BorderRadius.circular(20),
+            borderRadius: BorderRadius.circular(22),
             boxShadow: [
               BoxShadow(
                 color: AppTheme.primaryGreen.withValues(alpha: 0.25),
@@ -846,8 +875,8 @@ class _CommercialVentesTabState extends State<CommercialVentesTab> {
                 children: [
                   const Expanded(
                     child: Text(
-                      'Chiffre d\'affaires facturé',
-                      style: TextStyle(color: Colors.white70, fontSize: 12.5, fontWeight: FontWeight.w600),
+                      'Total vendu',
+                      style: TextStyle(color: Colors.white70, fontSize: 13, fontWeight: FontWeight.w600),
                     ),
                   ),
                   Container(
@@ -857,7 +886,7 @@ class _CommercialVentesTabState extends State<CommercialVentesTab> {
                       borderRadius: BorderRadius.circular(20),
                     ),
                     child: Text(
-                      '${activePeriodVentes.length} facture(s)',
+                      '${activePeriodVentes.length} vente(s)',
                       style: const TextStyle(color: Colors.white, fontSize: 11.5, fontWeight: FontWeight.w700),
                     ),
                   ),
@@ -872,11 +901,11 @@ class _CommercialVentesTabState extends State<CommercialVentesTab> {
               Row(
                 children: [
                   Expanded(
-                    child: _HeroStatBox(label: 'Encaissé', value: _formatFcfa(totalEncaisse)),
+                    child: _HeroStatBox(label: 'Argent reçu', value: _formatFcfa(totalEncaisse)),
                   ),
                   const SizedBox(width: 8),
                   Expanded(
-                    child: _HeroStatBox(label: 'Reste crédit', value: _formatFcfa(totalReste)),
+                    child: _HeroStatBox(label: 'Reste à payer', value: _formatFcfa(totalReste)),
                   ),
                 ],
               ),
@@ -895,7 +924,7 @@ class _CommercialVentesTabState extends State<CommercialVentesTab> {
                   icon: const Icon(Icons.add_shopping_cart_rounded),
                   label: const Text(
                     'Nouvelle vente',
-                    style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
+                    style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15.5),
                   ),
                 ),
               ),
@@ -909,7 +938,7 @@ class _CommercialVentesTabState extends State<CommercialVentesTab> {
         SingleChildScrollView(
           scrollDirection: Axis.horizontal,
           child: Row(
-            children: ['Toutes', 'Payées', 'Partielles', 'Crédit', 'Annulées'].map((s) {
+            children: ['Toutes', 'Payées', 'En partie', 'Impayées', 'Annulées'].map((s) {
               final selected = _statusFilter == s;
               return Padding(
                 padding: const EdgeInsets.only(right: 8),
@@ -933,7 +962,7 @@ class _CommercialVentesTabState extends State<CommercialVentesTab> {
 
         const SizedBox(height: 12),
 
-        // 4. Liste des factures
+        // 4. Liste des ventes
         if (_filteredVentes.isEmpty)
           Card(
             child: Padding(
@@ -1001,60 +1030,37 @@ class _HeroStatBox extends StatelessWidget {
   }
 }
 
-class _FormatStepperRow extends StatelessWidget {
-  const _FormatStepperRow({
+class _AlvStepBtn extends StatelessWidget {
+  const _AlvStepBtn({
     required this.label,
-    required this.unitPriceLabel,
-    required this.value,
-    required this.onChanged,
-    this.step = 1,
+    required this.isAdd,
+    required this.onTap,
   });
 
   final String label;
-  final String unitPriceLabel;
-  final int value;
-  final ValueChanged<int> onChanged;
-  final int step;
+  final bool isAdd;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-      decoration: BoxDecoration(
-        color: const Color(0xFFF6F8F5),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: Colors.grey.shade200),
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(label, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5)),
-                Text(unitPriceLabel, style: TextStyle(fontSize: 11.5, color: Colors.grey.shade600)),
-              ],
-            ),
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(14),
+      child: Container(
+        height: 48,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: isAdd ? AppTheme.primaryGreen : AppTheme.surfaceTint,
+          borderRadius: BorderRadius.circular(14),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 17,
+            fontWeight: FontWeight.w900,
+            color: isAdd ? Colors.white : AppTheme.primaryGreen,
           ),
-          IconButton.filledTonal(
-            visualDensity: VisualDensity.compact,
-            onPressed: value >= step ? () => onChanged(value - step) : null,
-            icon: const Icon(Icons.remove_rounded, size: 18),
-          ),
-          SizedBox(
-            width: 38,
-            child: Text(
-              '$value',
-              textAlign: TextAlign.center,
-              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
-            ),
-          ),
-          IconButton.filled(
-            visualDensity: VisualDensity.compact,
-            onPressed: () => onChanged(value + step),
-            icon: const Icon(Icons.add_rounded, size: 18),
-          ),
-        ],
+        ),
       ),
     );
   }
@@ -1125,10 +1131,10 @@ class _VenteCard extends StatelessWidget {
             ),
             const SizedBox(height: 10),
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
               decoration: BoxDecoration(
                 color: const Color(0xFFF6F8F5),
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(14),
               ),
               child: Row(
                 children: [
@@ -1137,12 +1143,12 @@ class _VenteCard extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          vente.resumeFormats,
-                          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+                          '${vente.alveoles} alvéole(s)',
+                          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
                         ),
                         Text(
-                          '$modeLabel${vente.remiseFcfa > 0 ? " • Remise ${formatFcfa(vente.remiseFcfa)}" : ""}',
-                          style: TextStyle(fontSize: 11.5, color: Colors.grey.shade600),
+                          '$modeLabel${vente.remiseFcfa > 0 ? " • Réduction ${formatFcfa(vente.remiseFcfa)}" : ""}',
+                          style: TextStyle(fontSize: 11.8, color: Colors.grey.shade600),
                         ),
                       ],
                     ),
@@ -1153,7 +1159,7 @@ class _VenteCard extends StatelessWidget {
                       Text(
                         formatFcfa(vente.montantTotal),
                         style: TextStyle(
-                          fontSize: 15,
+                          fontSize: 15.5,
                           fontWeight: FontWeight.w900,
                           color: vente.statut == 'ANNULEE' ? Colors.grey : AppTheme.primaryGreen,
                           decoration: vente.statut == 'ANNULEE' ? TextDecoration.lineThrough : null,
@@ -1163,7 +1169,7 @@ class _VenteCard extends StatelessWidget {
                         Text(
                           'Reste : ${formatFcfa(vente.resteAPayer)}',
                           style: const TextStyle(
-                            fontSize: 11.5,
+                            fontSize: 11.8,
                             fontWeight: FontWeight.w700,
                             color: AppTheme.dangerRed,
                           ),
@@ -1185,15 +1191,17 @@ class _VenteCard extends StatelessWidget {
               children: [
                 Expanded(
                   child: OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(minimumSize: const Size(0, 42)),
                     onPressed: onPdf,
                     icon: const Icon(Icons.picture_as_pdf_outlined, size: 17),
-                    label: const Text('Facture'),
+                    label: const Text('Reçu PDF'),
                   ),
                 ),
                 if (onEncaisser != null) ...[
                   const SizedBox(width: 8),
                   Expanded(
                     child: FilledButton.icon(
+                      style: FilledButton.styleFrom(minimumSize: const Size(0, 42)),
                       onPressed: onEncaisser,
                       icon: const Icon(Icons.payments_outlined, size: 17),
                       label: const Text('Encaisser'),
@@ -1290,9 +1298,7 @@ class _CommercialVente {
     required this.clientCategorie,
     required this.dateLabel,
     required this.isToday,
-    required this.cartons,
     required this.alveoles,
-    required this.unites,
     required this.remiseFcfa,
     required this.montantTotal,
     required this.montantPaye,
@@ -1306,9 +1312,7 @@ class _CommercialVente {
   final String clientCategorie;
   final String dateLabel;
   final bool isToday;
-  final int cartons;
   final int alveoles;
-  final int unites;
   final int remiseFcfa;
   final int montantTotal;
   final int montantPaye;
@@ -1317,15 +1321,6 @@ class _CommercialVente {
   final String? motifAnnulation;
 
   int get resteAPayer => (montantTotal - montantPaye).clamp(0, montantTotal);
-  int get totalOeufs => cartons * 360 + alveoles * 30 + unites;
-
-  String get resumeFormats {
-    final parts = <String>[];
-    if (cartons > 0) parts.add('$cartons carton(s)');
-    if (alveoles > 0) parts.add('$alveoles alv.');
-    if (unites > 0) parts.add('$unites u');
-    return parts.isEmpty ? '0 œuf' : parts.join(' + ');
-  }
 
   _CommercialVente copyWith({
     int? montantPaye,
@@ -1339,9 +1334,7 @@ class _CommercialVente {
       clientCategorie: clientCategorie,
       dateLabel: dateLabel,
       isToday: isToday,
-      cartons: cartons,
       alveoles: alveoles,
-      unites: unites,
       remiseFcfa: remiseFcfa,
       montantTotal: montantTotal,
       montantPaye: montantPaye ?? this.montantPaye,

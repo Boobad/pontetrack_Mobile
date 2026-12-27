@@ -267,7 +267,7 @@ class _CommercialClientsTabState extends State<CommercialClientsTab> {
                     controller: plafondCtrl,
                     keyboardType: TextInputType.number,
                     decoration: const InputDecoration(
-                      labelText: 'Plafond crédit autorisé (FCFA)',
+                      labelText: 'Crédit maximum autorisé (FCFA)',
                       prefixIcon: Icon(Icons.credit_score_outlined),
                     ),
                   ),
@@ -430,18 +430,18 @@ class _CommercialClientsTabState extends State<CommercialClientsTab> {
                     _DetailRow(label: 'Commandes totales', value: '${client.nbCommandes}'),
                     const Divider(height: 16),
                     _DetailRow(
-                      label: 'Chiffre d\'affaires cumulé',
+                      label: 'Total acheté',
                       value: _formatFcfa(client.totalAchats),
                       valueColor: AppTheme.primaryGreen,
                     ),
                     const Divider(height: 16),
                     _DetailRow(
-                      label: 'Plafond crédit',
+                      label: 'Crédit maximum',
                       value: _formatFcfa(client.plafondCredit),
                     ),
                     const Divider(height: 16),
                     _DetailRow(
-                      label: 'Créance en cours',
+                      label: 'Reste à payer',
                       value: _formatFcfa(client.soldeDu),
                       valueColor: client.soldeDu > 0 ? AppTheme.dangerRed : AppTheme.primaryGreen,
                     ),
@@ -540,8 +540,8 @@ class _CommercialClientsTabState extends State<CommercialClientsTab> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     const Text(
-                      'Portefeuille Clients',
-                      style: TextStyle(color: Colors.white70, fontSize: 12.5, fontWeight: FontWeight.w600),
+                      'Mes Clients',
+                      style: TextStyle(color: Colors.white70, fontSize: 13, fontWeight: FontWeight.w600),
                     ),
                     const SizedBox(height: 2),
                     Text(
@@ -550,7 +550,7 @@ class _CommercialClientsTabState extends State<CommercialClientsTab> {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      '$debiteursCount débiteur(s) • ${_formatFcfa(totalCreances)} à recouvrer',
+                      '$debiteursCount avec impayé • ${_formatFcfa(totalCreances)} à recevoir',
                       style: const TextStyle(color: Colors.white70, fontSize: 12),
                     ),
                   ],
@@ -749,7 +749,7 @@ class _ClientCard extends StatelessWidget {
                     ),
                   ),
                   Text(
-                    hasDette ? 'Dû : ${formatFcfa(client.soldeDu)}' : 'À jour',
+                    hasDette ? 'Doit : ${formatFcfa(client.soldeDu)}' : 'À jour ✓',
                     style: TextStyle(
                       fontSize: 12.5,
                       fontWeight: FontWeight.w800,
