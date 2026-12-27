@@ -11,6 +11,7 @@ import '../../auth/view_models/auth_view_model.dart';
 import '../../chef/views/chef_dashboard_tab.dart';
 import '../../chef/views/chef_lots_tab.dart';
 import '../../chef/views/chef_releves_tab.dart';
+import '../../chef/views/chef_sante_tab.dart';
 import '../../owner/views/owner_dashboard_tab.dart';
 import '../../owner/views/owner_elevage_tab.dart';
 import '../../owner/views/owner_equipe_tab.dart';
@@ -185,6 +186,9 @@ class _RoleHomeShellState extends State<RoleHomeShell> {
       return ChefRelevesTab(
         onReleveSavedLocally: () => setState(() => _pendingSyncCount++),
       );
+    }
+    if (role == UserRole.chefElevage && safeIndex == 3) {
+      return const ChefSanteTab();
     }
 
     return Center(
