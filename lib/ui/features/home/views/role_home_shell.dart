@@ -52,29 +52,29 @@ class _RoleHomeShellState extends State<RoleHomeShell> {
   List<_NavTab> _tabsForRole(UserRole role) {
     return switch (role) {
       UserRole.proprietaire => const [
-          _NavTab('Tableau', Icons.dashboard_rounded, 'KPIs, courbes de ponte & marges (Push 4)'),
-          _NavTab('Élevage', Icons.egg_outlined, 'Bâtiments, lots & relevés quotidiens (Push 2)'),
-          _NavTab('Stocks', Icons.inventory_2_outlined, 'Aliments, œufs, tarifs & prophylaxie (Push 3)'),
-          _NavTab('Ventes', Icons.point_of_sale_outlined, 'Clients, factures PDF, créances & charges (Push 4)'),
-          _NavTab('Équipe', Icons.groups_outlined, 'Gestion employés & journal d\'audit (Push 4)'),
+          _NavTab('Accueil', Icons.home_rounded, 'Résumé de la ferme & bénéfices'),
+          _NavTab('Poulaillers', Icons.egg_outlined, 'Poulaillers, bandes & ramassages'),
+          _NavTab('Stocks', Icons.inventory_2_outlined, 'Aliments, œufs, prix & vaccins'),
+          _NavTab('Ventes', Icons.point_of_sale_outlined, 'Ventes, clients, impayés & dépenses'),
+          _NavTab('Équipe', Icons.groups_outlined, 'Employés & historique'),
         ],
       UserRole.chefElevage => const [
-          _NavTab('Tableau', Icons.dashboard_rounded, 'KPIs techniques & alertes sanitaires'),
-          _NavTab('Lots', Icons.egg_outlined, 'Bâtiments, lots & phases du cycle (Push 2)'),
-          _NavTab('Relevés', Icons.edit_note_rounded, 'Relevés quotidiens & sync offline (Push 2)'),
-          _NavTab('Santé', Icons.vaccines_outlined, 'Calendrier vaccinal & rappels J-2/J (Push 3)'),
-          _NavTab('Stocks', Icons.inventory_2_outlined, 'Stocks aliments, œufs & tarifs (Push 3)'),
+          _NavTab('Accueil', Icons.home_rounded, 'Santé des poules & ponte du jour'),
+          _NavTab('Poulaillers', Icons.egg_outlined, 'Poulaillers & bandes de poules'),
+          _NavTab('Ramassages', Icons.edit_note_rounded, 'Ramassages d\'œufs & aliment'),
+          _NavTab('Vaccins', Icons.vaccines_outlined, 'Vaccins, soins & alertes'),
+          _NavTab('Stocks', Icons.inventory_2_outlined, 'Aliments, œufs & prix'),
         ],
       UserRole.agentTerrain => const [
-          _NavTab('Relevé', Icons.add_circle_outline, 'Saisie rapide terrain < 30s hors-ligne (Push 2)'),
-          _NavTab('Mes Lots', Icons.egg_outlined, 'Poulaillers & lots assignés (Push 2)'),
-          _NavTab('Sync', Icons.sync_rounded, 'File de synchronisation hors-ligne (Push 2)'),
+          _NavTab('Ramasser', Icons.add_circle_rounded, 'Noter les œufs ramassés en 3 étapes'),
+          _NavTab('Poulaillers', Icons.home_work_outlined, 'Mes poulaillers du jour'),
+          _NavTab('Envois', Icons.cloud_upload_outlined, 'Mes ramassages envoyés ou en attente'),
         ],
       UserRole.commercial => const [
-          _NavTab('Ventes', Icons.point_of_sale_outlined, 'Nouvelle vente & factures PDF (Push 4)'),
-          _NavTab('Clients', Icons.people_outline, 'Grossistes, revendeurs & particuliers (Push 4)'),
-          _NavTab('Créances', Icons.account_balance_wallet_outlined, 'Encaissements & relances crédit (Push 4)'),
-          _NavTab('Stock Œufs', Icons.egg_alt_outlined, 'Disponibilités alvéoles & cartons (Push 3)'),
+          _NavTab('Ventes', Icons.point_of_sale_outlined, 'Nouvelle vente & reçus PDF'),
+          _NavTab('Clients', Icons.people_outline, 'Mes clients & contacts'),
+          _NavTab('Impayés', Icons.account_balance_wallet_outlined, 'Crédits & encaissements'),
+          _NavTab('Œufs', Icons.egg_alt_outlined, 'Stock d\'œufs & tarifs'),
         ],
       UserRole.superAdmin => const [],
     };
@@ -359,8 +359,8 @@ class _NetworkStatusBanner extends StatelessWidget {
     final fgColor = isOnline ? AppTheme.infoBlue : AppTheme.accentAmber;
     final icon = isOnline ? Icons.sync : Icons.wifi_off;
     final text = !isOnline
-        ? 'Mode Hors-Ligne actif${pendingCount > 0 ? " • $pendingCount relevé(s) en attente" : ""}'
-        : '$pendingCount relevé(s) en attente de synchronisation';
+        ? 'Pas d\'internet${pendingCount > 0 ? " • $pendingCount ramassage(s) gardé(s) sur le téléphone" : " • vous pouvez continuer"}'
+        : '$pendingCount ramassage(s) à envoyer au serveur';
 
     return Container(
       width: double.infinity,
