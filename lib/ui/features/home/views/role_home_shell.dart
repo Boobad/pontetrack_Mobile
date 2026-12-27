@@ -13,6 +13,7 @@ import '../../chef/views/chef_lots_tab.dart';
 import '../../chef/views/chef_releves_tab.dart';
 import '../../chef/views/chef_sante_tab.dart';
 import '../../chef/views/chef_stocks_tab.dart';
+import '../../commercial/views/commercial_ventes_tab.dart';
 import '../../owner/views/owner_dashboard_tab.dart';
 import '../../owner/views/owner_elevage_tab.dart';
 import '../../owner/views/owner_equipe_tab.dart';
@@ -193,6 +194,9 @@ class _RoleHomeShellState extends State<RoleHomeShell> {
     }
     if (role == UserRole.chefElevage && safeIndex == 4) {
       return const ChefStocksTab();
+    }
+    if (role == UserRole.commercial && safeIndex == 0) {
+      return const CommercialVentesTab();
     }
 
     return Center(
