@@ -52,24 +52,46 @@ class _LoginScreenState extends State<LoginScreen> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Center(
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(24),
+                      child: Container(
+                        width: 112,
+                        height: 112,
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(26),
+                          boxShadow: [
+                            BoxShadow(
+                              color: AppTheme.primaryGreen.withValues(alpha: 0.14),
+                              blurRadius: 18,
+                              offset: const Offset(0, 6),
+                            ),
+                          ],
+                        ),
                         child: Image.asset(
-                          'assets/images/logo_pontetrack.png',
-                          height: 112,
-                          width: 112,
+                          'assets/images/logo_pontetrack_icon.png',
                           fit: BoxFit.contain,
                         ),
                       ),
                     ),
-                    const SizedBox(height: 16),
-                    const Text(
-                      'PonteTrack',
+                    const SizedBox(height: 14),
+                    RichText(
                       textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontSize: 28,
-                        fontWeight: FontWeight.w800,
-                        color: AppTheme.primaryGreen,
+                      text: const TextSpan(
+                        style: TextStyle(
+                          fontSize: 29,
+                          fontWeight: FontWeight.w900,
+                          letterSpacing: -0.4,
+                        ),
+                        children: [
+                          TextSpan(
+                            text: 'Ponte',
+                            style: TextStyle(color: AppTheme.primaryGreen),
+                          ),
+                          TextSpan(
+                            text: 'Track',
+                            style: TextStyle(color: Color(0xFF18A922)),
+                          ),
+                        ],
                       ),
                     ),
                     const SizedBox(height: 6),

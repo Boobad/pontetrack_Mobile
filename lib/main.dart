@@ -11,6 +11,7 @@ import 'ui/features/auth/views/farm_selection_screen.dart';
 import 'ui/features/auth/views/login_screen.dart';
 import 'ui/features/home/views/role_home_shell.dart';
 import 'ui/features/onboarding/views/onboarding_screen.dart';
+import 'ui/features/splash/views/splash_screen.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -60,31 +61,47 @@ class PonteTrackApp extends StatelessWidget {
   }
 }
 
-class _AuthGate extends StatelessWidget {
+class _AuthGate extends StatefulWidget {
   const _AuthGate();
+
+  @override
+  State<_AuthGate> createState() => _AuthGateState();
+}
+
+class _AuthGateState extends State<_AuthGate> {
+  bool _minSplashDone = false;
+
+  @override
+  void initState() {
+    super.initState();
+    Future<void>.delayed(const Duration(milliseconds: 2000), () {
+      if (mounted) {
+        setState(() => _minSplashDone = true);
+      }
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
     final authVm = context.watch<AuthViewModel>();
-    return switch (authVm.status) {
-      AuthStatus.initializing => const Scaffold(
-          body: Center(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                CircularProgressIndicator(color: AppTheme.primaryGreen),
-                SizedBox(height: 16),
-                Text('Chargement sécurisé de PonteTrack...'),
-              ],
-            ),
-          ),
-        ),
-      AuthStatus.onboarding => OnboardingScreen(
-          onFinished: () => context.read<AuthViewModel>().completeOnboarding(),
-        ),
-      AuthStatus.unauthenticated => const LoginScreen(),
-      AuthStatus.needsFarmSelection => const FarmSelectionScreen(),
-      AuthStatus.authenticated => const RoleHomeShell(),
-    };
+    final showSplash = !_minSplashDone || authVm.status == AuthStatus.initializing;
+
+    final Widget screen = showSplash
+        ? const SplashScreen(key: ValueKey('splash'))
+        : switch (authVm.status) {
+            AuthStatus.initializing => const SplashScreen(key: ValueKey('splash')),
+            AuthStatus.onboarding => OnboardingScreen(
+                key: const ValueKey('onboarding'),
+                onFinished: () => context.read<AuthViewModel>().completeOnboarding(),
+              ),
+            AuthStatus.unauthenticated => const LoginScreen(key: ValueKey('login')),
+            AuthStatus.needsFarmSelection => const FarmSelectionScreen(key: ValueKey('farm')),
+            AuthStatus.authenticated => const RoleHomeShell(key: ValueKey('home')),
+          };
+
+    return AnimatedSwitcher(
+      duration: const Duration(milliseconds: 350),
+      child: screen,
+    );
   }
 }

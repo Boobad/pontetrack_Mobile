@@ -91,13 +91,39 @@ class _RoleHomeShellState extends State<RoleHomeShell> {
 
     return Scaffold(
       appBar: AppBar(
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+        titleSpacing: 12,
+        title: Row(
           children: [
-            Text(ferme.nom, overflow: TextOverflow.ellipsis),
-            Text(
-              '${user.nomComplet} • ${user.role.label}',
-              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w400, color: Colors.white70),
+            Container(
+              width: 36,
+              height: 36,
+              padding: const EdgeInsets.all(4),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Image.asset(
+                'assets/images/logo_pontetrack_icon.png',
+                fit: BoxFit.contain,
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(ferme.nom, overflow: TextOverflow.ellipsis),
+                  Text(
+                    '${user.nomComplet} • ${user.role.label}',
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w400,
+                      color: Colors.white70,
+                    ),
+                  ),
+                ],
+              ),
             ),
           ],
         ),
