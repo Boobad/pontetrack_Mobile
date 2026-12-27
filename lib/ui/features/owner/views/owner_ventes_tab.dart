@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/widgets/success_popup.dart';
 
 /// Page 4 du Propriétaire : Ventes & Factures, Clients & Créances, Charges d'Exploitation.
 /// Version UI-First interactive avec données de démonstration réalistes.
@@ -624,6 +625,15 @@ class _OwnerVentesTabState extends State<OwnerVentesTab> {
                     );
                   });
                   Navigator.pop(ctx);
+                  showSuccessPopup(
+                    context,
+                    title: 'Dépense enregistrée !',
+                    subtitle: libCtrl.text.trim(),
+                    highlight: _formatFcfa(amt),
+                    details: 'Catégorie : $cat',
+                    icon: Icons.account_balance_wallet_rounded,
+                    color: AppTheme.accentAmber,
+                  );
                 },
                 child: const Text('Enregistrer la dépense'),
               ),

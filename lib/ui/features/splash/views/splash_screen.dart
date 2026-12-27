@@ -45,10 +45,14 @@ class _SplashScreenState extends State<SplashScreen>
     return Scaffold(
       backgroundColor: Colors.white,
       body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 32),
-          child: Column(
-            children: [
+        child: SizedBox(
+          width: double.infinity,
+          height: double.infinity,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 32),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
               const Spacer(),
               // Logo officiel centré avec animation douce
               FadeTransition(
@@ -133,6 +137,7 @@ class _SplashScreenState extends State<SplashScreen>
               ),
             ],
           ),
+        ),
         ),
       ),
     );

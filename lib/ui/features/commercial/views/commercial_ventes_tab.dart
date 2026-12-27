@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/widgets/success_popup.dart';
 
 /// Page 1 du Commercial : Ventes & Reçus PDF (100 % en Alvéoles de 30 œufs).
 /// Interface ultra-simple et rapide : choix du client, nombre d'alvéoles avec gros boutons
@@ -467,14 +468,15 @@ class _CommercialVentesTabState extends State<CommercialVentesTab> {
                                   );
                                 });
                                 Navigator.pop(ctx);
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(
-                                    content: Text(
-                                      'Vente $facNum enregistrée ($alveoles alvéoles • ${_formatFcfa(netAPayer)}).',
-                                    ),
-                                    backgroundColor: AppTheme.primaryGreen,
-                                    behavior: SnackBarBehavior.floating,
-                                  ),
+                                showSuccessPopup(
+                                  context,
+                                  title: 'Vente enregistrée !',
+                                  subtitle: '$nomClient • $facNum',
+                                  highlight: '$alveoles alvéole(s) • ${_formatFcfa(netAPayer)}',
+                                  details: paye >= netAPayer
+                                      ? 'Réglé en totalité (${_modeLabel(modePaiement)})'
+                                      : 'Reçu : ${_formatFcfa(paye)} • Reste : ${_formatFcfa(netAPayer - paye)}',
+                                  icon: Icons.receipt_long_rounded,
                                 );
                               },
                         icon: const Icon(Icons.check_circle_rounded),
@@ -592,12 +594,13 @@ class _CommercialVentesTabState extends State<CommercialVentesTab> {
                         }
                       });
                       Navigator.pop(ctx);
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text('Paiement de ${_formatFcfa(encaisse)} enregistré.'),
-                          backgroundColor: AppTheme.primaryGreen,
-                          behavior: SnackBarBehavior.floating,
-                        ),
+                      showSuccessPopup(
+                        context,
+                        title: 'Encaissement reçu !',
+                        subtitle: '${vente.clientNom} • ${vente.numeroFacture}',
+                        highlight: '+ ${_formatFcfa(encaisse)}',
+                        details: 'Mode : ${_modeLabel(selectedMode)}',
+                        icon: Icons.payments_rounded,
                       );
                     },
                     icon: const Icon(Icons.check_circle_outline_rounded),
@@ -659,11 +662,13 @@ class _CommercialVentesTabState extends State<CommercialVentesTab> {
           );
         }
       });
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Vente ${vente.numeroFacture} annulée et alvéoles remises en stock.'),
-          behavior: SnackBarBehavior.floating,
-        ),
+      showSuccessPopup(
+        context,
+        title: 'Vente annulée',
+        subtitle: '${vente.clientNom} • ${vente.numeroFacture}',
+        highlight: '+${vente.alveoles} alvéole(s) remises en stock',
+        icon: Icons.cancel_rounded,
+        color: AppTheme.dangerRed,
       );
     }
   }

@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/widgets/success_popup.dart';
 
 /// Page 3 du Commercial : Suivi des Créances, Relances Clients & Encaissements.
 /// Permet de visualiser les factures à crédit ou partiellement réglées, suivre les retards,
@@ -262,14 +263,15 @@ class _CommercialCreancesTabState extends State<CommercialCreancesTab> {
                           );
                         });
                         Navigator.pop(ctx);
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text(
-                              'Encaissement de ${_formatFcfa(verse.clamp(0, reste))} enregistré pour ${item.clientNom}.',
-                            ),
-                            backgroundColor: AppTheme.primaryGreen,
-                            behavior: SnackBarBehavior.floating,
-                          ),
+                        showSuccessPopup(
+                          context,
+                          title: 'Paiement encaissé !',
+                          subtitle: '${item.clientNom} • ${item.numeroFacture}',
+                          highlight: '+ ${_formatFcfa(verse.clamp(0, reste))}',
+                          details: verse >= reste
+                              ? 'Impayé totalement soldé ✓'
+                              : 'Reste à payer : ${_formatFcfa(reste - verse)}',
+                          icon: Icons.payments_rounded,
                         );
                       },
                       icon: const Icon(Icons.check_circle_outline_rounded),
@@ -301,12 +303,14 @@ class _CommercialCreancesTabState extends State<CommercialCreancesTab> {
         }
       });
       Navigator.pop(context);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Relance $canal préparée pour ${item.clientNom} (${item.telephone}).'),
-          backgroundColor: AppTheme.primaryGreen,
-          behavior: SnackBarBehavior.floating,
-        ),
+      showSuccessPopup(
+        context,
+        title: 'Rappel envoyé !',
+        subtitle: '${item.clientNom} (${item.telephone})',
+        highlight: 'Relance par $canal',
+        details: 'Solde rappelé : ${_formatFcfa(item.resteAPayer)}',
+        icon: Icons.send_rounded,
+        color: AppTheme.infoBlue,
       );
     }
 

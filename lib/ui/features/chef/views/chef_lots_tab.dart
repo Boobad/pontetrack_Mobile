@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/widgets/success_popup.dart';
 
 /// Page 2 du Chef d'Élevage : Gestion des Lots (Bandes) & Bâtiments (Poulaillers).
 /// Vue technique (sans coûts d'achat ni clôture de lot, cette dernière étant réservée au Propriétaire).
@@ -246,12 +247,12 @@ class _ChefLotsTabState extends State<ChefLotsTab> {
                         }
                       });
                       Navigator.pop(ctx);
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text('${lot.codeLot} passé en "${_phaseLabel(selectedPhase)}".'),
-                          backgroundColor: AppTheme.primaryGreen,
-                          behavior: SnackBarBehavior.floating,
-                        ),
+                      showSuccessPopup(
+                        context,
+                        title: 'Étape mise à jour !',
+                        subtitle: lot.codeLot,
+                        highlight: _phaseLabel(selectedPhase),
+                        icon: Icons.timeline_rounded,
                       );
                     },
                     child: const Text('Enregistrer la phase'),
@@ -577,12 +578,13 @@ class _ChefLotsTabState extends State<ChefLotsTab> {
                           );
                         });
                         Navigator.pop(ctx);
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text('Lot $code mis en place dans ${bat.nom}.'),
-                            backgroundColor: AppTheme.primaryGreen,
-                            behavior: SnackBarBehavior.floating,
-                          ),
+                        showSuccessPopup(
+                          context,
+                          title: 'Nouvelle bande créée !',
+                          subtitle: '$code • ${bat.nom}',
+                          highlight: '$eff poules ($selectedSouche)',
+                          details: 'Phase : ${_phaseLabel(selectedPhase)}',
+                          icon: Icons.egg_rounded,
                         );
                       },
                       icon: const Icon(Icons.check_rounded),
@@ -685,12 +687,12 @@ class _ChefLotsTabState extends State<ChefLotsTab> {
                       );
                     });
                     Navigator.pop(ctx);
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: Text('Bâtiment $nom ajouté.'),
-                        backgroundColor: AppTheme.primaryGreen,
-                        behavior: SnackBarBehavior.floating,
-                      ),
+                    showSuccessPopup(
+                      context,
+                      title: 'Poulailler ajouté !',
+                      subtitle: '$code • $nom',
+                      highlight: 'Capacité : $cap poules',
+                      icon: Icons.home_work_rounded,
                     );
                   },
                   icon: const Icon(Icons.add_home_work_outlined),

@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/widgets/success_popup.dart';
 
 /// Page 2 du Propriétaire : Élevage (Lots, Bâtiments & Relevés Quotidiens).
 /// Version UI-First interactive avec données de démonstration réalistes.
@@ -873,6 +874,12 @@ class _OwnerElevageTabState extends State<OwnerElevageTab> {
                   );
                 });
                 Navigator.pop(ctx);
+                showSuccessPopup(
+                  context,
+                  title: 'Poulailler ajouté !',
+                  subtitle: 'Prêt à accueillir une nouvelle bande.',
+                  icon: Icons.home_work_rounded,
+                );
               },
               child: const Text('Créer le bâtiment'),
             ),
@@ -1013,6 +1020,14 @@ class _OwnerElevageTabState extends State<OwnerElevageTab> {
                         );
                       });
                       Navigator.pop(ctx);
+                      showSuccessPopup(
+                        context,
+                        title: 'Ramassage enregistré !',
+                        subtitle: selectedLot.codeLot,
+                        highlight: '$alveoles alvéole(s) ($oeufs œufs)',
+                        details: 'Aliment : ${kg.toStringAsFixed(0)} kg • Mortes : $nbMorts',
+                        icon: Icons.egg_rounded,
+                      );
                     },
                     icon: const Icon(Icons.check_rounded),
                     label: const Text('Valider le relevé'),

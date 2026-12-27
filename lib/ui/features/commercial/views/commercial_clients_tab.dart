@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/widgets/success_popup.dart';
 
 /// Page 2 du Commercial : Portefeuille Clients (Grossistes, Revendeurs & Particuliers).
 /// Permet la recherche, le filtrage par catégorie ou statut débiteur, l'ajout,
@@ -314,14 +315,13 @@ class _CommercialClientsTabState extends State<CommercialClientsTab> {
                           }
                         });
                         Navigator.pop(ctx);
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text(
-                              isEdit ? 'Fiche "$nom" mise à jour.' : 'Client "$nom" ajouté au portefeuille.',
-                            ),
-                            backgroundColor: AppTheme.primaryGreen,
-                            behavior: SnackBarBehavior.floating,
-                          ),
+                        showSuccessPopup(
+                          context,
+                          title: isEdit ? 'Client modifié !' : 'Nouveau client ajouté !',
+                          subtitle: nom,
+                          highlight: '${_catLabel(selectedCat)} • $tel',
+                          details: 'Crédit maximum : ${_formatFcfa(plafond)}',
+                          icon: Icons.person_add_alt_1_rounded,
                         );
                       },
                       icon: const Icon(Icons.check_rounded),

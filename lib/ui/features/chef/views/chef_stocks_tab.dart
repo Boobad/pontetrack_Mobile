@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/widgets/success_popup.dart';
 
 /// Page 5 du Chef d'Élevage : Stocks d'Aliments (Prêts + Matières premières + Fabrication de mélanges)
 /// et Stock d'Œufs & Prix de l'alvéole.
@@ -604,14 +605,13 @@ class _ChefStocksTabState extends State<ChefStocksTab> {
                                 });
 
                                 Navigator.pop(ctx);
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(
-                                    content: Text(
-                                      'Mélange réussi : +${totalMelangeKg.toStringAsFixed(0)} kg dans "$targetNom" !',
-                                    ),
-                                    backgroundColor: AppTheme.primaryGreen,
-                                    behavior: SnackBarBehavior.floating,
-                                  ),
+                                showSuccessPopup(
+                                  context,
+                                  title: 'Mélange fabriqué !',
+                                  subtitle: targetNom,
+                                  highlight: '+ ${totalMelangeKg.toStringAsFixed(0)} kg (${(totalMelangeKg / 50).toStringAsFixed(1)} sacs)',
+                                  details: 'Matières premières déduites automatiquement.',
+                                  icon: Icons.blender_rounded,
                                 );
                               },
                         icon: const Icon(Icons.check_circle_rounded),
@@ -718,12 +718,12 @@ class _ChefStocksTabState extends State<ChefStocksTab> {
                       );
                     });
                     Navigator.pop(ctx);
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: Text('+${qte.toStringAsFixed(0)} kg ajoutés à ${aliment.nom}.'),
-                        backgroundColor: AppTheme.primaryGreen,
-                        behavior: SnackBarBehavior.floating,
-                      ),
+                    showSuccessPopup(
+                      context,
+                      title: 'Stock ajouté !',
+                      subtitle: '${aliment.nom} • $fourn',
+                      highlight: '+ ${qte.toStringAsFixed(0)} kg (${(qte / 50).toStringAsFixed(1)} sacs)',
+                      icon: Icons.add_box_rounded,
                     );
                   },
                   icon: const Icon(Icons.check_rounded),
@@ -857,12 +857,14 @@ class _ChefStocksTabState extends State<ChefStocksTab> {
                         );
                       });
                       Navigator.pop(ctx);
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text('Correction de stock enregistrée.'),
-                          backgroundColor: AppTheme.primaryGreen,
-                          behavior: SnackBarBehavior.floating,
-                        ),
+                      showSuccessPopup(
+                        context,
+                        title: 'Stock corrigé !',
+                        subtitle: aliment.nom,
+                        highlight: '${isRetrait ? "-" : "+"}${qte.toStringAsFixed(0)} kg',
+                        details: 'Raison : $motif',
+                        icon: Icons.tune_rounded,
+                        color: isRetrait ? AppTheme.accentAmber : AppTheme.primaryGreen,
                       );
                     },
                     child: const Text('Enregistrer la correction'),
@@ -1015,12 +1017,13 @@ class _ChefStocksTabState extends State<ChefStocksTab> {
                         );
                       });
                       Navigator.pop(ctx);
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text('"$nom" ajouté au magasin.'),
-                          backgroundColor: AppTheme.primaryGreen,
-                          behavior: SnackBarBehavior.floating,
-                        ),
+                      showSuccessPopup(
+                        context,
+                        title: estMatierePremiere ? 'Ingrédient ajouté !' : 'Aliment ajouté !',
+                        subtitle: nom,
+                        highlight: '${stock.toStringAsFixed(0)} kg en stock',
+                        icon: Icons.grain_rounded,
+                        color: estMatierePremiere ? AppTheme.infoBlue : AppTheme.primaryGreen,
                       );
                     },
                     icon: const Icon(Icons.check_rounded),
@@ -1095,12 +1098,13 @@ class _ChefStocksTabState extends State<ChefStocksTab> {
 
                     setState(() => _prixAlveole = a);
                     Navigator.pop(ctx);
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: Text('Nouveau prix de l\'alvéole : ${_formatFcfa(a)}.'),
-                        backgroundColor: AppTheme.primaryGreen,
-                        behavior: SnackBarBehavior.floating,
-                      ),
+                    showSuccessPopup(
+                      context,
+                      title: 'Prix mis à jour !',
+                      subtitle: 'Alvéole (30 œufs)',
+                      highlight: _formatFcfa(a),
+                      details: 'Appliqué immédiatement aux ventes du Commercial.',
+                      icon: Icons.price_check_rounded,
                     );
                   },
                   icon: const Icon(Icons.price_check_rounded),
@@ -1206,12 +1210,13 @@ class _ChefStocksTabState extends State<ChefStocksTab> {
                         _oeufsCassesMois += nb;
                       });
                       Navigator.pop(ctx);
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text('$nb œuf(s) retiré(s) du stock ($selectedMotif).'),
-                          backgroundColor: AppTheme.dangerRed,
-                          behavior: SnackBarBehavior.floating,
-                        ),
+                      showSuccessPopup(
+                        context,
+                        title: 'Casse enregistrée',
+                        subtitle: selectedMotif,
+                        highlight: '- $nb œuf(s) retiré(s) du stock',
+                        icon: Icons.broken_image_rounded,
+                        color: AppTheme.dangerRed,
                       );
                     },
                     icon: const Icon(Icons.remove_circle_outline_rounded),

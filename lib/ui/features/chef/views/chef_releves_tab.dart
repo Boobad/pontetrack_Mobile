@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/widgets/success_popup.dart';
 
 /// Page 3 du Chef d'Élevage : Suivi & Contrôle des Relevés Quotidiens (multi-passages).
 /// Permet de contrôler les passages saisis par les agents (Matin/Midi/Soir),
@@ -585,12 +586,13 @@ class _ChefRelevesTabState extends State<ChefRelevesTab> {
                         });
                         widget.onReleveSavedLocally();
                         Navigator.pop(ctx);
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text('Passage $selectedPassage ($lotCode) enregistré et validé.'),
-                            backgroundColor: AppTheme.primaryGreen,
-                            behavior: SnackBarBehavior.floating,
-                          ),
+                        showSuccessPopup(
+                          context,
+                          title: 'Ramassage enregistré !',
+                          subtitle: '$lotCode • Passage $selectedPassage',
+                          highlight: '$alv alvéole(s)${u > 0 ? " + $u œuf(s)" : ""}',
+                          details: 'Aliment : ${alim.toStringAsFixed(0)} kg • Mortes : $morts',
+                          icon: Icons.egg_rounded,
                         );
                       },
                       icon: const Icon(Icons.save_outlined),

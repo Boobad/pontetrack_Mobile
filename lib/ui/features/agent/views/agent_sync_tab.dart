@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/widgets/success_popup.dart';
 
 /// Page 3 de l'Agent de Terrain : Mes Envois (zéro jargon technique).
 /// Montre simplement ce qui est gardé sur le téléphone ("À envoyer") et ce qui est
@@ -85,12 +86,12 @@ class _AgentSyncTabState extends State<AgentSyncTab> {
     });
     widget.onSyncCompleted();
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('$count ramassage(s) bien envoyé(s) !'),
-        backgroundColor: AppTheme.primaryGreen,
-        behavior: SnackBarBehavior.floating,
-      ),
+    showSuccessPopup(
+      context,
+      title: 'Envoi réussi !',
+      subtitle: 'Tous tes ramassages sont arrivés au bureau.',
+      highlight: '$count ramassage(s) envoyé(s)',
+      icon: Icons.cloud_done_rounded,
     );
   }
 

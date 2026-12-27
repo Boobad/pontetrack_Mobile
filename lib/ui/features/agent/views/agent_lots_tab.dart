@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/widgets/success_popup.dart';
 
 /// Page 2 de l'Agent de Terrain : Mes Poulaillers (vue simple, visuelle et sans jargon).
 /// Permet de voir ses poulaillers du jour, les tours déjà faits (Matin/Midi/Soir),
@@ -103,12 +104,14 @@ class _AgentLotsTabState extends State<AgentLotsTab> {
                     borderRadius: BorderRadius.circular(18),
                     onTap: () {
                       Navigator.pop(ctx);
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text('Alerte "${item.$1}" envoyée au Chef pour ${p.nom}.'),
-                          backgroundColor: AppTheme.primaryGreen,
-                          behavior: SnackBarBehavior.floating,
-                        ),
+                      showSuccessPopup(
+                        context,
+                        title: 'Alerte envoyée !',
+                        subtitle: p.nom,
+                        highlight: item.$1,
+                        details: 'Le Chef d\'Élevage a été prévenu immédiatement.',
+                        icon: Icons.notifications_active_rounded,
+                        color: item.$3,
                       );
                     },
                     child: Container(

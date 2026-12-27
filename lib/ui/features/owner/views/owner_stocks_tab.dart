@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/widgets/success_popup.dart';
 
 /// Page 3 du Propriétaire : Stocks d'Œufs & Tarifs, Stocks d'Aliments, Prophylaxie & Alertes.
 /// Version UI-First interactive avec données de démonstration réalistes.
@@ -721,8 +722,12 @@ class _OwnerStocksTabState extends State<OwnerStocksTab> {
                   s.prixAlveole = int.tryParse(aCtrl.text) ?? s.prixAlveole;
                 });
                 Navigator.pop(ctx);
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Prix de l\'alvéole mis à jour.')),
+                showSuccessPopup(
+                  context,
+                  title: 'Prix mis à jour !',
+                  subtitle: s.label,
+                  highlight: '${s.prixAlveole} FCFA / alvéole',
+                  icon: Icons.price_check_rounded,
                 );
               },
               child: const Text('Enregistrer le prix'),
@@ -764,6 +769,15 @@ class _OwnerStocksTabState extends State<OwnerStocksTab> {
                 final delta = int.tryParse(varCtrl.text) ?? 0;
                 setState(() => s.unites = (s.unites + delta).clamp(0, 9999999));
                 Navigator.pop(ctx);
+                showSuccessPopup(
+                  context,
+                  title: 'Stock ajusté !',
+                  subtitle: s.label,
+                  highlight: '${delta >= 0 ? "+" : ""}$delta œuf(s)',
+                  details: motifCtrl.text.trim(),
+                  icon: Icons.tune_rounded,
+                  color: delta < 0 ? AppTheme.accentAmber : AppTheme.primaryGreen,
+                );
               },
               child: const Text('Valider l\'ajustement'),
             ),
@@ -813,6 +827,14 @@ class _OwnerStocksTabState extends State<OwnerStocksTab> {
                     a.prixUnitaireKg = int.tryParse(prixCtrl.text) ?? a.prixUnitaireKg;
                   });
                   Navigator.pop(ctx);
+                  showSuccessPopup(
+                    context,
+                    title: 'Achat d\'aliment ajouté !',
+                    subtitle: a.typeAliment,
+                    highlight: '+ ${kg.toStringAsFixed(0)} kg (${(kg / 50).toStringAsFixed(1)} sacs)',
+                    details: enregistrerCharge ? 'Dépense enregistrée automatiquement.' : null,
+                    icon: Icons.add_box_rounded,
+                  );
                 },
                 child: const Text('Ajouter au stock'),
               ),
@@ -854,6 +876,15 @@ class _OwnerStocksTabState extends State<OwnerStocksTab> {
                 final delta = double.tryParse(varCtrl.text) ?? 0;
                 setState(() => a.quantiteKg = (a.quantiteKg + delta).clamp(0, 999999));
                 Navigator.pop(ctx);
+                showSuccessPopup(
+                  context,
+                  title: 'Stock corrigé !',
+                  subtitle: a.typeAliment,
+                  highlight: '${delta >= 0 ? "+" : ""}${delta.toStringAsFixed(0)} kg',
+                  details: motifCtrl.text.trim(),
+                  icon: Icons.tune_rounded,
+                  color: delta < 0 ? AppTheme.accentAmber : AppTheme.primaryGreen,
+                );
               },
               child: const Text('Enregistrer l\'ajustement'),
             ),
@@ -907,7 +938,14 @@ class _OwnerStocksTabState extends State<OwnerStocksTab> {
                     ),
                   );
                 });
-                Navigator.pop(ctx);
+                  Navigator.pop(ctx);
+                  showSuccessPopup(
+                    context,
+                    title: 'Stock créé !',
+                    subtitle: nomCtrl.text.trim(),
+                    highlight: '${qteCtrl.text} kg ajoutés',
+                    icon: Icons.grain_rounded,
+                  );
               },
               child: const Text('Créer le stock'),
             ),
@@ -974,6 +1012,14 @@ class _OwnerStocksTabState extends State<OwnerStocksTab> {
                     );
                   });
                   Navigator.pop(ctx);
+                  showSuccessPopup(
+                    context,
+                    title: 'Soin programmé !',
+                    subtitle: '${prodCtrl.text.trim()} • LOT-2026-01',
+                    highlight: 'Prévu le 30/12/2026',
+                    icon: Icons.vaccines_rounded,
+                    color: AppTheme.infoBlue,
+                  );
                 },
                 child: const Text('Planifier l\'intervention'),
               ),

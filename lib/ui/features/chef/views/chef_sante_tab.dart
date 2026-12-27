@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/widgets/success_popup.dart';
 
 /// Page 4 du Chef d'Élevage : Santé, Calendrier Prophylaxie & Alertes Sanitaires.
 /// Permet de planifier/exécuter/annuler les actes vétérinaires (vaccins, vitamines,
@@ -385,12 +386,14 @@ class _ChefSanteTabState extends State<ChefSanteTab> {
                           );
                         });
                         Navigator.pop(ctx);
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text('Acte "$produit" planifié pour $lotCode (rappels J-2 & Jour J activés).'),
-                            backgroundColor: AppTheme.primaryGreen,
-                            behavior: SnackBarBehavior.floating,
-                          ),
+                        showSuccessPopup(
+                          context,
+                          title: 'Soin programmé !',
+                          subtitle: '$produit • $lotCode',
+                          highlight: dateCtrl.text.trim().isEmpty ? 'Date à définir' : dateCtrl.text.trim(),
+                          details: 'Rappels automatiques J-2 et Jour J activés.',
+                          icon: Icons.vaccines_rounded,
+                          color: AppTheme.infoBlue,
                         );
                       },
                       icon: const Icon(Icons.event_available_rounded),
@@ -504,12 +507,12 @@ class _ChefSanteTabState extends State<ChefSanteTab> {
                         }
                       });
                       Navigator.pop(ctx);
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text('${acte.produit} marqué comme réalisé.'),
-                          backgroundColor: AppTheme.primaryGreen,
-                          behavior: SnackBarBehavior.floating,
-                        ),
+                      showSuccessPopup(
+                        context,
+                        title: 'Soin effectué !',
+                        subtitle: '${acte.produit} • ${acte.lotCode}',
+                        highlight: 'Marqué comme fait ✓',
+                        icon: Icons.vaccines_rounded,
                       );
                     },
                     icon: const Icon(Icons.check_circle_outline_rounded),
@@ -644,12 +647,12 @@ class _ChefSanteTabState extends State<ChefSanteTab> {
                       }
                     });
                     Navigator.pop(ctx);
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text('Alerte marquée comme traitée.'),
-                        backgroundColor: AppTheme.primaryGreen,
-                        behavior: SnackBarBehavior.floating,
-                      ),
+                    showSuccessPopup(
+                      context,
+                      title: 'Alerte traitée !',
+                      subtitle: alerte.titre,
+                      highlight: 'Problème pris en charge ✓',
+                      icon: Icons.task_alt_rounded,
                     );
                   },
                   icon: const Icon(Icons.check_rounded),

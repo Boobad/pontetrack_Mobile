@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/widgets/success_popup.dart';
 
 /// Page 5 du Propriétaire : Mon Équipe & Historique de la ferme.
 /// Design moderne, chaleureux et aéré : bandeau héro dégradé avec répartition par rôle,
@@ -814,12 +815,13 @@ class _OwnerEquipeTabState extends State<OwnerEquipeTab> {
                       );
                     });
                     Navigator.pop(ctx);
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: Text('${prenomCtrl.text.trim()} ajouté à l\'équipe !'),
-                        backgroundColor: AppTheme.primaryGreen,
-                        behavior: SnackBarBehavior.floating,
-                      ),
+                    showSuccessPopup(
+                      context,
+                      title: 'Employé ajouté !',
+                      subtitle: '${prenomCtrl.text.trim()} ${nomCtrl.text.trim()}',
+                      highlight: _roleLabel(role),
+                      details: 'Compte créé avec accès isolé à cette ferme.',
+                      icon: Icons.person_add_alt_1_rounded,
                     );
                   },
                   icon: const Icon(Icons.check_rounded),
@@ -910,6 +912,14 @@ class _OwnerEquipeTabState extends State<OwnerEquipeTab> {
                     );
                   });
                   Navigator.pop(ctx);
+                  showSuccessPopup(
+                    context,
+                    title: 'Fiche mise à jour !',
+                    subtitle: '${emp.prenom} ${emp.nom}',
+                    highlight: _roleLabel(role),
+                    icon: Icons.edit_rounded,
+                    color: AppTheme.infoBlue,
+                  );
                 },
                 child: const Text('Enregistrer'),
               ),
@@ -954,6 +964,14 @@ class _OwnerEquipeTabState extends State<OwnerEquipeTab> {
                 );
               });
               Navigator.pop(ctx);
+              showSuccessPopup(
+                context,
+                title: emp.actif ? 'Compte réactivé !' : 'Compte désactivé',
+                subtitle: '${emp.prenom} ${emp.nom}',
+                highlight: emp.actif ? 'Accès rétabli ✓' : 'Accès coupé immédiatement',
+                icon: emp.actif ? Icons.person_add_rounded : Icons.person_off_rounded,
+                color: emp.actif ? AppTheme.primaryGreen : AppTheme.dangerRed,
+              );
             },
             child: Text(emp.actif ? 'Désactiver' : 'Réactiver'),
           ),
