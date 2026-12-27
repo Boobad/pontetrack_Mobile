@@ -1,6 +1,11 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/success_popup.dart';
+import '../../../../data/repositories/elevage_repository.dart';
+import '../../../../data/services/api_client.dart';
+import '../../../../domain/models/elevage_models.dart';
+import '../../auth/view_models/auth_view_model.dart';
 
 /// Page 3 du Chef d'Élevage : Suivi & Contrôle des Relevés Quotidiens (multi-passages).
 /// Permet de contrôler les passages saisis par les agents (Matin/Midi/Soir),
@@ -19,23 +24,130 @@ class ChefRelevesTab extends StatefulWidget {
 }
 
 class _ChefRelevesTabState extends State<ChefRelevesTab> {
-  static const _lotsList = [
-    'LOT-2026-01 (BAT-A)',
-    'LOT-2026-02 (BAT-B)',
-    'LOT-2026-03 (BAT-C)',
-  ];
   static const _passages = ['Matin', 'Midi', 'Soir'];
   static const _motifsMortalite = [
     'CHALEUR',
-    'NATURELLE',
     'MALADIE',
-    'ETOUFFEMENT',
     'PICAGE',
     'AUTRE',
   ];
 
-  String _lotFilter = 'Tous'; // Tous | LOT-2026-01 | LOT-2026-02 | LOT-2026-03
+  bool _isLoading = false;
+  String? _error;
+  List<LotModel> _activeLots = const [];
+  String _lotFilter = 'Tous';
   bool _onlyAnomalies = false;
+
+  @override
+  void initState() {
+    super.initState();
+    Future.microtask(_loadRealData);
+  }
+
+  Future<void> _loadRealData() async {
+    final authVm = context.read<AuthViewModel>();
+    if (authVm.isPreviewMode) return;
+    final fermeId = authVm.activeFerme?.id;
+    if (fermeId == null) return;
+
+    setState(() {
+      _isLoading = true;
+      _error = null;
+    });
+
+    try {
+      final repo = context.read<ElevageRepository>();
+      final lots = await repo.listLots(fermeId, actifsSeulement: true);
+      final lotById = {for (final l in lots) l.id: l};
+      final today = todayIsoDate();
+
+      final entries = <_ChefReleveEntry>[];
+      final seenUuids = <String>{};
+
+      // 1. Relevés locaux encore en attente de synchronisation
+      final localRecords = await repo.getLocalReleves(fermeId);
+      for (final r in localRecords) {
+        if (r.isSynced) continue;
+        seenUuids.add(r.clientUuid);
+        final lot = lotById[r.lotId];
+        entries.add(
+          _ChefReleveEntry(
+            id: r.clientUuid,
+            dateLabel: '${r.dateReleve == today ? "Aujourd'hui" : formatIsoDateFr(r.dateReleve)} • Hors-ligne',
+            isToday: r.dateReleve == today,
+            lotCode: r.codeLot,
+            batiment: lot != null ? '${lot.batimentCode} • ${lot.batimentNom}' : r.codeLot,
+            passage: r.passageLabel,
+            auteur: 'Saisie locale',
+            alveoles: r.alveolesCommercialisables,
+            unitesExtra: r.oeufsCommercialisables,
+            felesCasses: r.oeufsFelesCasses,
+            sales: r.oeufsSales,
+            petits: r.oeufsPetits,
+            alimentKg: r.quantiteAlimentKg,
+            morts: r.nbMorts,
+            motifMortalite: r.motifMortalite,
+            tauxPonteCumulePct: 0,
+            synced: false,
+            valideChef: false,
+            commentaire: r.commentaire,
+          ),
+        );
+      }
+
+      // 2. Relevés serveur (30 derniers jours)
+      final serverReleves = await repo.listReleves(fermeId);
+      for (final r in serverReleves) {
+        if (seenUuids.contains(r.clientUuid)) continue;
+        final lot = lotById[r.lotId];
+        String heureLabel = r.dateReleve == today ? 'Aujourd\'hui' : formatIsoDateFr(r.dateReleve);
+        final parsed = r.dateSaisieLocale != null ? DateTime.tryParse(r.dateSaisieLocale!)?.toLocal() : null;
+        if (parsed != null) {
+          final hh = parsed.hour.toString().padLeft(2, '0');
+          final mm = parsed.minute.toString().padLeft(2, '0');
+          heureLabel = '$heureLabel • $hh:$mm';
+        }
+        entries.add(
+          _ChefReleveEntry(
+            id: 'SRV-${r.id}',
+            dateLabel: heureLabel,
+            isToday: r.dateReleve == today,
+            lotCode: r.codeLot,
+            batiment: lot != null ? '${lot.batimentCode} • ${lot.batimentNom}' : r.codeLot,
+            passage: r.passageLabel,
+            auteur: r.auteurNom.isNotEmpty ? r.auteurNom : 'Terrain',
+            alveoles: r.alveolesComm,
+            unitesExtra: r.resteUnitesComm,
+            felesCasses: r.oeufsFelesCasses,
+            sales: r.oeufsSales,
+            petits: r.oeufsPetits,
+            alimentKg: r.quantiteAlimentKg,
+            morts: r.nbMorts,
+            motifMortalite: r.motifMortalite,
+            tauxPonteCumulePct: r.tauxPontePct,
+            synced: true,
+            valideChef: true,
+            commentaire: r.commentaireNet,
+          ),
+        );
+      }
+
+      if (!mounted) return;
+      setState(() {
+        _activeLots = lots;
+        _releves
+          ..clear()
+          ..addAll(entries);
+        _isLoading = false;
+      });
+    } on ApiFailure catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _isLoading = false;
+        _error = e.message;
+      });
+    }
+  }
 
   final List<_ChefReleveEntry> _releves = [
     _ChefReleveEntry(
@@ -327,17 +439,80 @@ class _ChefRelevesTabState extends State<ChefRelevesTab> {
   }
 
   void _openNewReleveModal() {
-    String selectedLot = _lotsList.first;
+    final authVm = context.read<AuthViewModel>();
+    final previewLots = const [
+      LotModel(
+        id: 1,
+        fermeId: 1,
+        batimentId: 1,
+        batimentCode: 'BAT-A',
+        batimentNom: 'Nord A',
+        soucheId: 1,
+        soucheNom: 'ISA Brown',
+        codeLot: 'LOT-2026-01',
+        dateArrivee: '2026-06-01',
+        effectifInitial: 1500,
+        effectifPresent: 1480,
+        ageInitialSemaines: 18,
+        ageActuelSemaines: 30,
+        phase: 'PIC_PONTE',
+      ),
+      LotModel(
+        id: 2,
+        fermeId: 1,
+        batimentId: 2,
+        batimentCode: 'BAT-B',
+        batimentNom: 'Est B',
+        soucheId: 2,
+        soucheNom: 'Lohmann Brown',
+        codeLot: 'LOT-2026-02',
+        dateArrivee: '2026-07-15',
+        effectifInitial: 1500,
+        effectifPresent: 1462,
+        ageInitialSemaines: 18,
+        ageActuelSemaines: 24,
+        phase: 'ENTREE_PONTE',
+      ),
+      LotModel(
+        id: 3,
+        fermeId: 1,
+        batimentId: 3,
+        batimentCode: 'BAT-C',
+        batimentNom: 'Poussinière C',
+        soucheId: 1,
+        soucheNom: 'ISA Brown',
+        codeLot: 'LOT-2026-03',
+        dateArrivee: '2026-11-10',
+        effectifInitial: 920,
+        effectifPresent: 900,
+        ageInitialSemaines: 10,
+        ageActuelSemaines: 12,
+        phase: 'DEMARRAGE',
+      ),
+    ];
+    final availableLots = authVm.isPreviewMode ? previewLots : _activeLots;
+    if (availableLots.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Aucun lot actif disponible pour noter un ramassage.'),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      return;
+    }
+
+    LotModel selectedLot = availableLots.first;
     String selectedPassage = 'Soir';
     final alvCtrl = TextEditingController(text: '16');
     final unitesCtrl = TextEditingController(text: '0');
-    final cassesCtrl = TextEditingController(text: '2');
-    final salesCtrl = TextEditingController(text: '1');
+    final cassesCtrl = TextEditingController(text: '0');
+    final salesCtrl = TextEditingController(text: '0');
     final alimentCtrl = TextEditingController(text: '75');
     final mortsCtrl = TextEditingController(text: '0');
     final obsCtrl = TextEditingController();
     String selectedMotif = _motifsMortalite.first;
     bool showMotif = false;
+    bool saving = false;
 
     showModalBottomSheet<void>(
       context: context,
@@ -375,23 +550,31 @@ class _ChefRelevesTabState extends State<ChefRelevesTab> {
                     style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
                   ),
                   const SizedBox(height: 14),
-                  DropdownButtonFormField<String>(
-                    initialValue: selectedLot,
+                  DropdownButtonFormField<int>(
+                    initialValue: selectedLot.id,
                     isExpanded: true,
                     decoration: const InputDecoration(
                       labelText: 'Lot / Poulailler',
                       prefixIcon: Icon(Icons.egg_outlined),
                     ),
-                    items: _lotsList
+                    items: availableLots
                         .map(
                           (l) => DropdownMenuItem(
-                            value: l,
-                            child: Text(l, overflow: TextOverflow.ellipsis, maxLines: 1),
+                            value: l.id,
+                            child: Text(
+                              '${l.codeLot} (${l.batimentCode})',
+                              overflow: TextOverflow.ellipsis,
+                              maxLines: 1,
+                            ),
                           ),
                         )
                         .toList(),
                     onChanged: (v) {
-                      if (v != null) setModalState(() => selectedLot = v);
+                      if (v != null) {
+                        setModalState(
+                          () => selectedLot = availableLots.firstWhere((l) => l.id == v),
+                        );
+                      }
                     },
                   ),
                   const SizedBox(height: 12),
@@ -540,63 +723,98 @@ class _ChefRelevesTabState extends State<ChefRelevesTab> {
                   SizedBox(
                     width: double.infinity,
                     child: FilledButton.icon(
-                      onPressed: () {
-                        final lotCode = selectedLot.split(' ').first;
-                        final bat = selectedLot.contains('BAT-A')
-                            ? 'BAT-A • Nord A'
-                            : selectedLot.contains('BAT-B')
-                                ? 'BAT-B • Est B'
-                                : 'BAT-C • Poussinière';
-                        final alv = int.tryParse(alvCtrl.text.trim()) ?? 0;
-                        final u = int.tryParse(unitesCtrl.text.trim()) ?? 0;
-                        final casses = int.tryParse(cassesCtrl.text.trim()) ?? 0;
-                        final sales = int.tryParse(salesCtrl.text.trim()) ?? 0;
-                        final alim = double.tryParse(alimentCtrl.text.trim()) ?? 0;
-                        final morts = int.tryParse(mortsCtrl.text.trim()) ?? 0;
+                      onPressed: saving
+                          ? null
+                          : () async {
+                              final alv = int.tryParse(alvCtrl.text.trim()) ?? 0;
+                              final u = int.tryParse(unitesCtrl.text.trim()) ?? 0;
+                              final casses = int.tryParse(cassesCtrl.text.trim()) ?? 0;
+                              final sales = int.tryParse(salesCtrl.text.trim()) ?? 0;
+                              final alim = double.tryParse(alimentCtrl.text.trim().replaceAll(',', '.')) ?? 0;
+                              final morts = int.tryParse(mortsCtrl.text.trim()) ?? 0;
 
-                        final now = TimeOfDay.now();
-                        final hh = now.hour.toString().padLeft(2, '0');
-                        final mm = now.minute.toString().padLeft(2, '0');
-
-                        setState(() {
-                          _releves.insert(
-                            0,
-                            _ChefReleveEntry(
-                              id: 'REL-${106 + _releves.length}',
-                              dateLabel: 'Aujourd\'hui • $hh:$mm',
-                              isToday: true,
-                              lotCode: lotCode,
-                              batiment: bat,
-                              passage: selectedPassage,
-                              auteur: 'Chef d\'Élevage (Direct)',
-                              alveoles: alv,
-                              unitesExtra: u,
-                              felesCasses: casses,
-                              sales: sales,
-                              petits: 0,
-                              alimentKg: alim,
-                              morts: morts,
-                              motifMortalite: morts > 0 ? selectedMotif : null,
-                              tauxPonteCumulePct: 91.5,
-                              synced: false,
-                              valideChef: true,
-                              commentaire: obsCtrl.text.trim().isEmpty ? null : obsCtrl.text.trim(),
-                            ),
-                          );
-                        });
-                        widget.onReleveSavedLocally();
-                        Navigator.pop(ctx);
-                        showSuccessPopup(
-                          context,
-                          title: 'Ramassage enregistré !',
-                          subtitle: '$lotCode • Passage $selectedPassage',
-                          highlight: '$alv alvéole(s)${u > 0 ? " + $u œuf(s)" : ""}',
-                          details: 'Aliment : ${alim.toStringAsFixed(0)} kg • Mortes : $morts',
-                          icon: Icons.egg_rounded,
-                        );
-                      },
+                              if (authVm.isPreviewMode) {
+                                final now = TimeOfDay.now();
+                                final hh = now.hour.toString().padLeft(2, '0');
+                                final mm = now.minute.toString().padLeft(2, '0');
+                                setState(() {
+                                  _releves.insert(
+                                    0,
+                                    _ChefReleveEntry(
+                                      id: 'REL-${106 + _releves.length}',
+                                      dateLabel: 'Aujourd\'hui • $hh:$mm',
+                                      isToday: true,
+                                      lotCode: selectedLot.codeLot,
+                                      batiment: '${selectedLot.batimentCode} • ${selectedLot.batimentNom}',
+                                      passage: selectedPassage,
+                                      auteur: 'Chef d\'Élevage (Direct)',
+                                      alveoles: alv,
+                                      unitesExtra: u,
+                                      felesCasses: casses,
+                                      sales: sales,
+                                      petits: 0,
+                                      alimentKg: alim,
+                                      morts: morts,
+                                      motifMortalite: morts > 0 ? selectedMotif : null,
+                                      tauxPonteCumulePct: 91.5,
+                                      synced: false,
+                                      valideChef: true,
+                                      commentaire: obsCtrl.text.trim().isEmpty ? null : obsCtrl.text.trim(),
+                                    ),
+                                  );
+                                });
+                                widget.onReleveSavedLocally();
+                                Navigator.pop(ctx);
+                              } else {
+                                final fermeId = authVm.activeFerme?.id;
+                                if (fermeId == null) return;
+                                setModalState(() => saving = true);
+                                try {
+                                  await context.read<ElevageRepository>().saveReleveOfflineFirst(
+                                        fermeId: fermeId,
+                                        lotId: selectedLot.id,
+                                        codeLot: selectedLot.codeLot,
+                                        dateReleve: todayIsoDate(),
+                                        passage: selectedPassage,
+                                        alveolesCommercialisables: alv,
+                                        oeufsCommercialisablesExtra: u,
+                                        oeufsFelesCasses: casses,
+                                        oeufsSales: sales,
+                                        quantiteAlimentKg: alim,
+                                        nbMorts: morts,
+                                        motifMortalite: morts > 0 ? selectedMotif : null,
+                                        commentaire: obsCtrl.text.trim(),
+                                      );
+                                  widget.onReleveSavedLocally();
+                                  if (!ctx.mounted) return;
+                                  Navigator.pop(ctx);
+                                  await _loadRealData();
+                                } on ApiFailure catch (e) {
+                                  if (!ctx.mounted) return;
+                                  setModalState(() => saving = false);
+                                  if (!mounted) return;
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(
+                                      content: Text(e.message),
+                                      backgroundColor: AppTheme.dangerRed,
+                                      behavior: SnackBarBehavior.floating,
+                                    ),
+                                  );
+                                  return;
+                                }
+                              }
+                              if (!mounted) return;
+                              showSuccessPopup(
+                                context,
+                                title: 'Ramassage enregistré !',
+                                subtitle: '${selectedLot.codeLot} • Passage $selectedPassage',
+                                highlight: '$alv alvéole(s)${u > 0 ? " + $u œuf(s)" : ""}',
+                                details: 'Aliment : ${alim.toStringAsFixed(0)} kg • Mortes : $morts',
+                                icon: Icons.egg_rounded,
+                              );
+                            },
                       icon: const Icon(Icons.save_outlined),
-                      label: const Text('Enregistrer le ramassage'),
+                      label: Text(saving ? 'Enregistrement...' : 'Enregistrer le ramassage'),
                     ),
                   ),
                 ],
@@ -610,6 +828,10 @@ class _ChefRelevesTabState extends State<ChefRelevesTab> {
 
   @override
   Widget build(BuildContext context) {
+    if (_isLoading) {
+      return const Center(child: CircularProgressIndicator());
+    }
+
     final today = _todayReleves;
     final totalOeufsJour = today.fold<int>(0, (acc, r) => acc + r.totalOeufsComm);
     final totalAlvJour = totalOeufsJour ~/ 30;
@@ -619,9 +841,27 @@ class _ChefRelevesTabState extends State<ChefRelevesTab> {
     final totalCassesJour = today.fold<int>(0, (acc, r) => acc + r.felesCasses);
     final aVerifierCount = _releves.where((r) => !r.valideChef).length;
 
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
-      children: [
+    final lotCodes = <String>[
+      'Tous',
+      ...{for (final r in _releves) r.lotCode},
+    ];
+
+    return RefreshIndicator(
+      onRefresh: _loadRealData,
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
+        children: [
+          if (_error != null) ...[
+            Card(
+              color: Colors.red.shade50,
+              child: ListTile(
+                leading: const Icon(Icons.error_outline_rounded, color: AppTheme.dangerRed),
+                title: Text(_error!, style: const TextStyle(fontSize: 13)),
+                trailing: TextButton(onPressed: _loadRealData, child: const Text('Réessayer')),
+              ),
+            ),
+            const SizedBox(height: 10),
+          ],
         // 1. Bandeau cumul temps réel du jour
         Container(
           padding: const EdgeInsets.all(16),
@@ -731,7 +971,7 @@ class _ChefRelevesTabState extends State<ChefRelevesTab> {
           scrollDirection: Axis.horizontal,
           child: Row(
             children: [
-              for (final lot in ['Tous', 'LOT-2026-01', 'LOT-2026-02', 'LOT-2026-03'])
+              for (final lot in lotCodes)
                 Padding(
                   padding: const EdgeInsets.only(right: 8),
                   child: ChoiceChip(
@@ -802,6 +1042,7 @@ class _ChefRelevesTabState extends State<ChefRelevesTab> {
             const SizedBox(height: 10),
           ],
       ],
+      ),
     );
   }
 }

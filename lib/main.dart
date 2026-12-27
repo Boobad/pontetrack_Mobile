@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'core/theme/app_theme.dart';
 import 'data/repositories/auth_repository.dart';
+import 'data/repositories/elevage_repository.dart';
 import 'data/services/api_client.dart';
 import 'data/services/connectivity_service.dart';
 import 'data/services/local_db_service.dart';
@@ -30,6 +31,10 @@ void main() {
     tokenStorage: tokenStorage,
     localDb: localDb,
   );
+  final elevageRepository = ElevageRepository(
+    apiClient: apiClient,
+    localDb: localDb,
+  );
   authViewModel = AuthViewModel(authRepository: authRepository)..initialize();
 
   runApp(
@@ -39,6 +44,7 @@ void main() {
         Provider<LocalDbService>.value(value: localDb),
         Provider<ApiClient>.value(value: apiClient),
         Provider<AuthRepository>.value(value: authRepository),
+        Provider<ElevageRepository>.value(value: elevageRepository),
         ChangeNotifierProvider<ConnectivityService>.value(value: connectivity),
         ChangeNotifierProvider<AuthViewModel>.value(value: authViewModel),
       ],

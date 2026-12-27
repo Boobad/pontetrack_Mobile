@@ -1,5 +1,10 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../data/repositories/elevage_repository.dart';
+import '../../../../data/services/api_client.dart';
+import '../../../../domain/models/elevage_models.dart';
+import '../../auth/view_models/auth_view_model.dart';
 
 /// Page 1 de l'Agent de Terrain — Parcours guidé ultra-simple en 3 étapes (zéro clavier !).
 /// Conçu pour être utilisé facilement au poulailler, même par des personnes peu à l'aise
@@ -18,9 +23,14 @@ class AgentReleveTab extends StatefulWidget {
 
 class _AgentReleveTabState extends State<AgentReleveTab> {
   int _step = 0; // 0: Poulailler & Moment | 1: Œufs | 2: Aliment & Poules mortes
+  bool _isLoading = false;
+  bool _isSaving = false;
+  String? _loadError;
 
   final List<_PoulaillerSimple> _poulaillers = [
     _PoulaillerSimple(
+      lotId: 1,
+      codeLot: 'LOT-2026-01',
       nom: 'Poulailler Nord A',
       code: 'BAT-A',
       poulesVivantes: 1480,
@@ -30,6 +40,8 @@ class _AgentReleveTabState extends State<AgentReleveTab> {
       color: AppTheme.primaryGreen,
     ),
     _PoulaillerSimple(
+      lotId: 2,
+      codeLot: 'LOT-2026-02',
       nom: 'Poulailler Est B',
       code: 'BAT-B',
       poulesVivantes: 1462,
@@ -39,6 +51,8 @@ class _AgentReleveTabState extends State<AgentReleveTab> {
       color: AppTheme.infoBlue,
     ),
     _PoulaillerSimple(
+      lotId: 3,
+      codeLot: 'LOT-2026-03',
       nom: 'Poussinière C',
       code: 'BAT-C',
       poulesVivantes: 900,
@@ -65,6 +79,103 @@ class _AgentReleveTabState extends State<AgentReleveTab> {
   int _nbMortes = 1;
   String _causeMort = 'Chaleur';
 
+  @override
+  void initState() {
+    super.initState();
+    Future.microtask(_loadRealDataIfNeeded);
+  }
+
+  Future<void> _loadRealDataIfNeeded() async {
+    final authVm = context.read<AuthViewModel>();
+    if (authVm.isPreviewMode) return;
+    final fermeId = authVm.activeFerme?.id;
+    if (fermeId == null) return;
+
+    setState(() {
+      _isLoading = true;
+      _loadError = null;
+    });
+
+    try {
+      final repo = context.read<ElevageRepository>();
+      final lots = await repo.listLots(fermeId, actifsSeulement: true);
+      final today = todayIsoDate();
+
+      // Cumul des passages d'aujourd'hui (serveur + local hors-ligne)
+      final passagesByLot = <int, Set<String>>{};
+      final alvByLot = <int, int>{};
+      final seenUuids = <String>{};
+
+      try {
+        final serverReleves = await repo.listReleves(fermeId, debut: today, fin: today);
+        for (final r in serverReleves) {
+          seenUuids.add(r.clientUuid);
+          final p = extractPassageFromComment(r.commentaire);
+          if (p != null) {
+            passagesByLot.putIfAbsent(r.lotId, () => <String>{}).add(p);
+          }
+          alvByLot[r.lotId] = (alvByLot[r.lotId] ?? 0) + r.alveolesComm;
+        }
+      } catch (_) {
+        // Hors-ligne : on complète uniquement depuis SQLite
+      }
+
+      final localReleves = await repo.getLocalReleves(fermeId);
+      for (final r in localReleves) {
+        if (r.dateReleve != today || seenUuids.contains(r.clientUuid)) continue;
+        final p = extractPassageFromComment(r.commentaire);
+        if (p != null) {
+          passagesByLot.putIfAbsent(r.lotId, () => <String>{}).add(p);
+        }
+        alvByLot[r.lotId] = (alvByLot[r.lotId] ?? 0) + r.alveolesCommercialisables;
+      }
+
+      const palette = [
+        AppTheme.primaryGreen,
+        AppTheme.infoBlue,
+        AppTheme.accentAmber,
+        AppTheme.purpleCommercial,
+      ];
+
+      final mapped = <_PoulaillerSimple>[];
+      for (var i = 0; i < lots.length; i++) {
+        final l = lots[i];
+        mapped.add(
+          _PoulaillerSimple(
+            lotId: l.id,
+            codeLot: l.codeLot,
+            nom: l.batimentNom.isNotEmpty ? l.batimentNom : l.codeLot,
+            code: l.batimentCode,
+            poulesVivantes: l.effectifPresent,
+            enPonte: l.isEnPonte,
+            passagesFaits: passagesByLot[l.id] ?? <String>{},
+            alveolesDejaJour: alvByLot[l.id] ?? 0,
+            color: palette[i % palette.length],
+          ),
+        );
+      }
+
+      if (!mounted) return;
+      setState(() {
+        _poulaillers
+          ..clear()
+          ..addAll(mapped);
+        _selectedPoulaillerIndex = 0;
+        _isLoading = false;
+      });
+      if (_poulaillers.isNotEmpty) {
+        _choosePoulailler(0);
+      }
+    } on ApiFailure catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _poulaillers.clear();
+        _isLoading = false;
+        _loadError = e.message;
+      });
+    }
+  }
+
   _PoulaillerSimple get _current => _poulaillers[_selectedPoulaillerIndex];
 
   void _choosePoulailler(int index) {
@@ -83,11 +194,52 @@ class _AgentReleveTabState extends State<AgentReleveTab> {
     });
   }
 
-  void _enregistrer() {
+  Future<void> _enregistrer() async {
+    if (_poulaillers.isEmpty || _isSaving) return;
+    final authVm = context.read<AuthViewModel>();
     final p = _current;
     final totalAlv = _alveoles;
     final mortsEnregistrees = _hasMortes ? _nbMortes : 0;
 
+    bool syncedImmediately = false;
+
+    if (!authVm.isPreviewMode) {
+      final fermeId = authVm.activeFerme?.id;
+      if (fermeId == null) return;
+      setState(() => _isSaving = true);
+      try {
+        final outcome = await context.read<ElevageRepository>().saveReleveOfflineFirst(
+              fermeId: fermeId,
+              lotId: p.lotId,
+              codeLot: p.codeLot,
+              dateReleve: todayIsoDate(),
+              passage: _moment,
+              alveolesCommercialisables: totalAlv,
+              oeufsCommercialisablesExtra: _oeufsSeuls,
+              oeufsFelesCasses: _casses,
+              oeufsSales: _sales,
+              quantiteAlimentKg: _alimentKg.toDouble(),
+              nbMorts: mortsEnregistrees,
+              motifMortalite: _hasMortes ? _causeMort : null,
+            );
+        syncedImmediately = outcome.syncedImmediately;
+      } on ApiFailure catch (e) {
+        if (!mounted) return;
+        setState(() => _isSaving = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(e.message),
+            backgroundColor: AppTheme.dangerRed,
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+        return;
+      } finally {
+        if (mounted) setState(() => _isSaving = false);
+      }
+    }
+
+    if (!mounted) return;
     setState(() {
       p.passagesFaits.add(_moment);
       p.alveolesDejaJour += totalAlv;
@@ -95,6 +247,12 @@ class _AgentReleveTabState extends State<AgentReleveTab> {
     });
 
     widget.onReleveSavedLocally();
+
+    final syncInfo = authVm.isPreviewMode
+        ? null
+        : syncedImmediately
+            ? 'Envoyé directement au serveur ✓'
+            : 'Gardé sur le téléphone (envoi auto au retour d\'internet)';
 
     // Bel écran de confirmation clair et rassurant
     showDialog<void>(
@@ -154,6 +312,18 @@ class _AgentReleveTabState extends State<AgentReleveTab> {
                       'Aliment : $_alimentKg kg  •  Poules mortes : $mortsEnregistrees',
                       style: TextStyle(fontSize: 13, color: Colors.grey.shade800, fontWeight: FontWeight.w600),
                     ),
+                    if (syncInfo != null) ...[
+                      const SizedBox(height: 6),
+                      Text(
+                        syncInfo,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: syncedImmediately ? AppTheme.primaryGreen : AppTheme.accentAmber,
+                        ),
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -189,6 +359,53 @@ class _AgentReleveTabState extends State<AgentReleveTab> {
 
   @override
   Widget build(BuildContext context) {
+    if (_isLoading) {
+      return const Center(child: CircularProgressIndicator());
+    }
+
+    if (_poulaillers.isEmpty) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Card(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    _loadError != null ? Icons.cloud_off_rounded : Icons.home_work_outlined,
+                    size: 48,
+                    color: _loadError != null ? AppTheme.dangerRed : AppTheme.primaryGreen,
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    _loadError ?? 'Aucun poulailler actif pour le moment',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    _loadError != null
+                        ? 'Vérifiez la connexion au serveur puis réessayez.'
+                        : 'Demandez au Chef d\'Élevage ou au Propriétaire de créer un lot actif.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(fontSize: 13, color: Colors.grey.shade700),
+                  ),
+                  const SizedBox(height: 16),
+                  FilledButton.icon(
+                    onPressed: _loadRealDataIfNeeded,
+                    icon: const Icon(Icons.refresh_rounded),
+                    label: const Text('Actualiser'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
     return Column(
       children: [
         // Barre de progression visuelle des 3 étapes
@@ -272,16 +489,28 @@ class _AgentReleveTabState extends State<AgentReleveTab> {
                     minimumSize: const Size(0, 54),
                     backgroundColor: AppTheme.primaryGreen,
                   ),
-                  onPressed: () {
-                    if (_step < 2) {
-                      setState(() => _step++);
-                    } else {
-                      _enregistrer();
-                    }
-                  },
-                  icon: Icon(_step < 2 ? Icons.arrow_forward_rounded : Icons.check_circle_rounded),
+                  onPressed: _isSaving
+                      ? null
+                      : () {
+                          if (_step < 2) {
+                            setState(() => _step++);
+                          } else {
+                            _enregistrer();
+                          }
+                        },
+                  icon: _isSaving
+                      ? const SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(strokeWidth: 2.2, color: Colors.white),
+                        )
+                      : Icon(_step < 2 ? Icons.arrow_forward_rounded : Icons.check_circle_rounded),
                   label: Text(
-                    _step < 2 ? 'Suivant' : 'ENREGISTRER',
+                    _isSaving
+                        ? 'Enregistrement...'
+                        : _step < 2
+                            ? 'Suivant'
+                            : 'ENREGISTRER',
                     style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
                   ),
                 ),
@@ -1138,6 +1367,8 @@ class _RecapBadge extends StatelessWidget {
 
 class _PoulaillerSimple {
   _PoulaillerSimple({
+    required this.lotId,
+    required this.codeLot,
     required this.nom,
     required this.code,
     required this.poulesVivantes,
@@ -1147,6 +1378,8 @@ class _PoulaillerSimple {
     required this.color,
   });
 
+  final int lotId;
+  final String codeLot;
   final String nom;
   final String code;
   int poulesVivantes;

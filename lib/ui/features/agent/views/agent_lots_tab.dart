@@ -1,6 +1,11 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/success_popup.dart';
+import '../../../../data/repositories/elevage_repository.dart';
+import '../../../../data/services/api_client.dart';
+import '../../../../domain/models/elevage_models.dart';
+import '../../auth/view_models/auth_view_model.dart';
 
 /// Page 2 de l'Agent de Terrain : Mes Poulaillers (vue simple, visuelle et sans jargon).
 /// Permet de voir ses poulaillers du jour, les tours déjà faits (Matin/Midi/Soir),
@@ -18,6 +23,9 @@ class AgentLotsTab extends StatefulWidget {
 }
 
 class _AgentLotsTabState extends State<AgentLotsTab> {
+  bool _isLoading = false;
+  String? _error;
+
   final List<_PoulaillerAgentData> _poulaillers = [
     _PoulaillerAgentData(
       nom: 'Poulailler Nord A',
@@ -50,6 +58,96 @@ class _AgentLotsTabState extends State<AgentLotsTab> {
       rappelDuJour: 'Vérifier la chaleur entre 12h et 15h.',
     ),
   ];
+
+  @override
+  void initState() {
+    super.initState();
+    Future.microtask(_loadRealData);
+  }
+
+  Future<void> _loadRealData() async {
+    final authVm = context.read<AuthViewModel>();
+    if (authVm.isPreviewMode) return;
+    final fermeId = authVm.activeFerme?.id;
+    if (fermeId == null) return;
+
+    setState(() {
+      _isLoading = true;
+      _error = null;
+    });
+
+    try {
+      final repo = context.read<ElevageRepository>();
+      final lots = await repo.listLots(fermeId, actifsSeulement: true);
+      final today = todayIsoDate();
+
+      final toursByLot = <int, Set<String>>{};
+      final alvByLot = <int, int>{};
+      final seenUuids = <String>{};
+
+      try {
+        final serverReleves = await repo.listReleves(fermeId, debut: today, fin: today);
+        for (final r in serverReleves) {
+          seenUuids.add(r.clientUuid);
+          final p = extractPassageFromComment(r.commentaire);
+          if (p != null) {
+            toursByLot.putIfAbsent(r.lotId, () => <String>{}).add(p);
+          }
+          alvByLot[r.lotId] = (alvByLot[r.lotId] ?? 0) + r.alveolesComm;
+        }
+      } catch (_) {}
+
+      final localReleves = await repo.getLocalReleves(fermeId);
+      for (final r in localReleves) {
+        if (r.dateReleve != today || seenUuids.contains(r.clientUuid)) continue;
+        final p = extractPassageFromComment(r.commentaire);
+        if (p != null) {
+          toursByLot.putIfAbsent(r.lotId, () => <String>{}).add(p);
+        }
+        alvByLot[r.lotId] = (alvByLot[r.lotId] ?? 0) + r.alveolesCommercialisables;
+      }
+
+      final mapped = lots.map((l) {
+        final sacs = ((l.effectifPresent * (l.isEnPonte ? 0.115 : 0.075)) / 50).ceil().clamp(1, 50);
+        final statutLabel = switch (l.phase) {
+          'DEMARRAGE' => 'Jeunes poules',
+          'REFORME' => 'Fin de ponte',
+          _ => 'En ponte',
+        };
+        final statutColor = switch (l.phase) {
+          'DEMARRAGE' => AppTheme.accentAmber,
+          'REFORME' => Colors.deepOrange,
+          'ENTREE_PONTE' => AppTheme.infoBlue,
+          _ => AppTheme.primaryGreen,
+        };
+        return _PoulaillerAgentData(
+          nom: l.batimentNom.isNotEmpty ? '${l.batimentNom} (${l.codeLot})' : l.codeLot,
+          poulesVivantes: l.effectifPresent,
+          statutLabel: statutLabel,
+          statutColor: statutColor,
+          sacsConseilles: '~$sacs sac(s) d\'aliment / jour',
+          toursFaits: toursByLot[l.id] ?? <String>{},
+          alveolesJour: alvByLot[l.id] ?? 0,
+          rappelDuJour: null,
+        );
+      }).toList();
+
+      if (!mounted) return;
+      setState(() {
+        _poulaillers
+          ..clear()
+          ..addAll(mapped);
+        _isLoading = false;
+      });
+    } on ApiFailure catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _poulaillers.clear();
+        _isLoading = false;
+        _error = e.message;
+      });
+    }
+  }
 
   void _openQuickProblemSheet(_PoulaillerAgentData p) {
     final problemes = [
@@ -150,12 +248,32 @@ class _AgentLotsTabState extends State<AgentLotsTab> {
 
   @override
   Widget build(BuildContext context) {
+    if (_isLoading) {
+      return const Center(child: CircularProgressIndicator());
+    }
+
     final totalPoules = _poulaillers.fold<int>(0, (acc, p) => acc + p.poulesVivantes);
     final totalTours = _poulaillers.fold<int>(0, (acc, p) => acc + p.toursFaits.length);
 
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
-      children: [
+    return RefreshIndicator(
+      onRefresh: _loadRealData,
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
+        children: [
+          if (_error != null) ...[
+            Card(
+              color: Colors.red.shade50,
+              child: ListTile(
+                leading: const Icon(Icons.error_outline_rounded, color: AppTheme.dangerRed),
+                title: Text(_error!, style: const TextStyle(fontSize: 13.5)),
+                trailing: TextButton(
+                  onPressed: _loadRealData,
+                  child: const Text('Réessayer'),
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+          ],
         // Bandeau simple "Ma journée"
         Container(
           padding: const EdgeInsets.all(18),
@@ -345,6 +463,7 @@ class _AgentLotsTabState extends State<AgentLotsTab> {
           const SizedBox(height: 12),
         ],
       ],
+      ),
     );
   }
 }

@@ -1,6 +1,11 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/success_popup.dart';
+import '../../../../data/repositories/elevage_repository.dart';
+import '../../../../data/services/api_client.dart';
+import '../../../../domain/models/elevage_models.dart';
+import '../../auth/view_models/auth_view_model.dart';
 
 /// Page 3 de l'Agent de Terrain : Mes Envois (zéro jargon technique).
 /// Montre simplement ce qui est gardé sur le téléphone ("À envoyer") et ce qui est
@@ -22,6 +27,7 @@ class AgentSyncTab extends StatefulWidget {
 }
 
 class _AgentSyncTabState extends State<AgentSyncTab> {
+  bool _isLoading = false;
   bool _isSending = false;
 
   final List<_EnvoiItem> _items = [
@@ -67,32 +73,115 @@ class _AgentSyncTabState extends State<AgentSyncTab> {
     ),
   ];
 
+  @override
+  void initState() {
+    super.initState();
+    Future.microtask(_loadRealRecords);
+  }
+
+  Future<void> _loadRealRecords() async {
+    final authVm = context.read<AuthViewModel>();
+    if (authVm.isPreviewMode) return;
+    final fermeId = authVm.activeFerme?.id;
+    if (fermeId == null) return;
+
+    setState(() => _isLoading = true);
+    final records = await context.read<ElevageRepository>().getLocalReleves(fermeId);
+    if (!mounted) return;
+    setState(() {
+      _items
+        ..clear()
+        ..addAll(records.map(_fromRecord));
+      _isLoading = false;
+    });
+  }
+
+  _EnvoiItem _fromRecord(OfflineReleveRecord r) {
+    String heure = formatIsoDateFr(r.dateReleve);
+    final parsed = DateTime.tryParse(r.dateSaisieLocale)?.toLocal();
+    if (parsed != null) {
+      final hh = parsed.hour.toString().padLeft(2, '0');
+      final mm = parsed.minute.toString().padLeft(2, '0');
+      final isToday = r.dateReleve == todayIsoDate();
+      heure = '${isToday ? "Aujourd'hui" : formatIsoDateFr(r.dateReleve)} • $hh:$mm';
+    }
+    return _EnvoiItem(
+      id: r.clientUuid,
+      poulailler: r.codeLot,
+      moment: r.passageLabel,
+      heure: heure,
+      alveoles: r.alveolesCommercialisables,
+      alimentKg: r.quantiteAlimentKg.round(),
+      mortes: r.nbMorts,
+      envoye: r.isSynced,
+      erreur: r.erreurSync,
+    );
+  }
+
   int get _pendingCount => _items.where((e) => !e.envoye).length;
 
   Future<void> _sendAllNow() async {
     if (!widget.isOnline || _pendingCount == 0 || _isSending) return;
-    setState(() => _isSending = true);
-    await Future<void>.delayed(const Duration(milliseconds: 800));
-    if (!mounted) return;
+    final authVm = context.read<AuthViewModel>();
 
-    final count = _pendingCount;
-    setState(() {
-      for (var i = 0; i < _items.length; i++) {
-        if (!_items[i].envoye) {
-          _items[i] = _items[i].copyWith(envoye: true);
+    if (authVm.isPreviewMode) {
+      setState(() => _isSending = true);
+      await Future<void>.delayed(const Duration(milliseconds: 800));
+      if (!mounted) return;
+
+      final count = _pendingCount;
+      setState(() {
+        for (var i = 0; i < _items.length; i++) {
+          if (!_items[i].envoye) {
+            _items[i] = _items[i].copyWith(envoye: true);
+          }
         }
-      }
-      _isSending = false;
-    });
-    widget.onSyncCompleted();
+        _isSending = false;
+      });
+      widget.onSyncCompleted();
 
-    showSuccessPopup(
-      context,
-      title: 'Envoi réussi !',
-      subtitle: 'Tous tes ramassages sont arrivés au bureau.',
-      highlight: '$count ramassage(s) envoyé(s)',
-      icon: Icons.cloud_done_rounded,
-    );
+      showSuccessPopup(
+        context,
+        title: 'Envoi réussi !',
+        subtitle: 'Tous tes ramassages sont arrivés au bureau.',
+        highlight: '$count ramassage(s) envoyé(s)',
+        icon: Icons.cloud_done_rounded,
+      );
+      return;
+    }
+
+    final fermeId = authVm.activeFerme?.id;
+    if (fermeId == null) return;
+    setState(() => _isSending = true);
+    try {
+      final result = await context.read<ElevageRepository>().syncPendingReleves(fermeId);
+      await _loadRealRecords();
+      widget.onSyncCompleted();
+      if (!mounted) return;
+
+      final okCount = result.synchronises + result.dejaExistants;
+      showSuccessPopup(
+        context,
+        title: result.erreurs == 0 ? 'Envoi réussi !' : 'Envoi partiel',
+        subtitle: result.erreurs == 0
+            ? 'Tous tes ramassages sont arrivés au bureau.'
+            : '${result.erreurs} ramassage(s) n\'ont pas pu être envoyés (voir le détail).',
+        highlight: '$okCount ramassage(s) envoyé(s)',
+        icon: Icons.cloud_done_rounded,
+        color: result.erreurs == 0 ? AppTheme.primaryGreen : AppTheme.accentAmber,
+      );
+    } on ApiFailure catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(e.message),
+          backgroundColor: AppTheme.dangerRed,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _isSending = false);
+    }
   }
 
   Future<void> _deleteLocal(_EnvoiItem item) async {
@@ -112,19 +201,30 @@ class _AgentSyncTabState extends State<AgentSyncTab> {
       ),
     );
     if (ok == true && mounted) {
+      final authVm = context.read<AuthViewModel>();
+      if (!authVm.isPreviewMode) {
+        await context.read<ElevageRepository>().deleteLocalReleve(item.id);
+      }
+      if (!mounted) return;
       setState(() => _items.removeWhere((e) => e.id == item.id));
-      if (_pendingCount == 0) widget.onSyncCompleted();
+      widget.onSyncCompleted();
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    if (_isLoading) {
+      return const Center(child: CircularProgressIndicator());
+    }
+
     final pending = _pendingCount;
     final online = widget.isOnline;
 
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
-      children: [
+    return RefreshIndicator(
+      onRefresh: _loadRealRecords,
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
+        children: [
         // Grosse carte simple d'état d'envoi
         Container(
           padding: const EdgeInsets.all(20),
@@ -238,6 +338,29 @@ class _AgentSyncTabState extends State<AgentSyncTab> {
         ),
         const SizedBox(height: 10),
 
+        if (_items.isEmpty)
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                children: [
+                  Icon(Icons.inbox_outlined, size: 42, color: Colors.grey.shade400),
+                  const SizedBox(height: 8),
+                  const Text(
+                    'Aucun ramassage enregistré ici',
+                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+                  ),
+                  const SizedBox(height: 12),
+                  FilledButton.icon(
+                    onPressed: widget.onGoToReleve,
+                    icon: const Icon(Icons.add_circle_outline_rounded),
+                    label: const Text('Faire un ramassage'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+
         for (final item in _items) ...[
           Card(
             margin: EdgeInsets.zero,
@@ -287,6 +410,21 @@ class _AgentSyncTabState extends State<AgentSyncTab> {
                       ),
                     ],
                   ),
+                  if (item.erreur != null && item.erreur!.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(8),
+                      decoration: BoxDecoration(
+                        color: Colors.red.shade50,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Text(
+                        item.erreur!,
+                        style: const TextStyle(fontSize: 12, color: AppTheme.dangerRed),
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: 10),
                   Row(
                     children: [
@@ -325,6 +463,7 @@ class _AgentSyncTabState extends State<AgentSyncTab> {
           const SizedBox(height: 10),
         ],
       ],
+      ),
     );
   }
 }
@@ -366,6 +505,7 @@ class _EnvoiItem {
     required this.alimentKg,
     required this.mortes,
     required this.envoye,
+    this.erreur,
   });
 
   final String id;
@@ -376,8 +516,9 @@ class _EnvoiItem {
   final int alimentKg;
   final int mortes;
   final bool envoye;
+  final String? erreur;
 
-  _EnvoiItem copyWith({bool? envoye}) {
+  _EnvoiItem copyWith({bool? envoye, String? erreur}) {
     return _EnvoiItem(
       id: id,
       poulailler: poulailler,
@@ -387,6 +528,7 @@ class _EnvoiItem {
       alimentKg: alimentKg,
       mortes: mortes,
       envoye: envoye ?? this.envoye,
+      erreur: erreur ?? this.erreur,
     );
   }
 }

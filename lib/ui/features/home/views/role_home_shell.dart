@@ -2,6 +2,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/success_popup.dart';
+import '../../../../data/repositories/elevage_repository.dart';
+import '../../../../data/services/api_client.dart';
 import '../../../../data/services/connectivity_service.dart';
 import '../../../../data/services/local_db_service.dart';
 import '../../../../domain/models/auth_models.dart';
@@ -34,6 +36,7 @@ class RoleHomeShell extends StatefulWidget {
 class _RoleHomeShellState extends State<RoleHomeShell> {
   int _selectedIndex = 0;
   int _pendingSyncCount = 0;
+  bool _isBannerSyncing = false;
 
   @override
   void initState() {
@@ -42,11 +45,46 @@ class _RoleHomeShellState extends State<RoleHomeShell> {
   }
 
   Future<void> _refreshPendingCount() async {
-    final fermeId = context.read<AuthViewModel>().activeFerme?.id;
+    final authVm = context.read<AuthViewModel>();
+    if (authVm.isPreviewMode) return;
+    final fermeId = authVm.activeFerme?.id;
     if (fermeId == null) return;
     final count = await context.read<LocalDbService>().countPendingReleves(fermeId);
     if (mounted) {
       setState(() => _pendingSyncCount = count);
+    }
+  }
+
+  Future<void> _syncFromBanner() async {
+    final authVm = context.read<AuthViewModel>();
+    final fermeId = authVm.activeFerme?.id;
+    if (authVm.isPreviewMode || fermeId == null || _isBannerSyncing) return;
+    setState(() => _isBannerSyncing = true);
+    try {
+      final result = await context.read<ElevageRepository>().syncPendingReleves(fermeId);
+      await _refreshPendingCount();
+      if (!mounted) return;
+      final totalOk = result.synchronises + result.dejaExistants;
+      await showSuccessPopup(
+        context,
+        title: result.erreurs == 0 ? 'Synchronisation réussie !' : 'Synchronisation partielle',
+        subtitle: result.erreurs == 0
+            ? 'Tous les ramassages en attente sont envoyés.'
+            : '${result.erreurs} ramassage(s) en erreur à vérifier.',
+        highlight: '$totalOk ramassage(s) synchronisé(s)',
+        icon: Icons.cloud_done_rounded,
+      );
+    } on ApiFailure catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(e.message),
+          backgroundColor: AppTheme.dangerRed,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _isBannerSyncing = false);
     }
   }
 
@@ -150,9 +188,19 @@ class _RoleHomeShellState extends State<RoleHomeShell> {
       ),
       body: Column(
         children: [
-          _NetworkStatusBanner(isOnline: isOnline, pendingCount: _pendingSyncCount),
+          _NetworkStatusBanner(
+            isOnline: isOnline,
+            pendingCount: _pendingSyncCount,
+            isSyncing: _isBannerSyncing,
+            onSyncNow: (!authVm.isPreviewMode && isOnline && _pendingSyncCount > 0)
+                ? _syncFromBanner
+                : null,
+          ),
           Expanded(
-            child: _buildTabBody(user.role, ferme, tabs, safeIndex, isOnline),
+            child: KeyedSubtree(
+              key: ValueKey('ferme_${ferme.id}_${user.role.name}_$safeIndex'),
+              child: _buildTabBody(user.role, ferme, tabs, safeIndex, isOnline, authVm.isPreviewMode),
+            ),
           ),
         ],
       ),
@@ -173,7 +221,24 @@ class _RoleHomeShellState extends State<RoleHomeShell> {
     List<_NavTab> tabs,
     int safeIndex,
     bool isOnline,
+    bool isPreviewMode,
   ) {
+    void onReleveSaved() {
+      if (isPreviewMode) {
+        setState(() => _pendingSyncCount++);
+      } else {
+        _refreshPendingCount();
+      }
+    }
+
+    void onSyncDone() {
+      if (isPreviewMode) {
+        setState(() => _pendingSyncCount = 0);
+      } else {
+        _refreshPendingCount();
+      }
+    }
+
     if (role == UserRole.proprietaire && safeIndex == 0) {
       return OwnerDashboardTab(
         fermeNom: ferme.nom,
@@ -194,7 +259,7 @@ class _RoleHomeShellState extends State<RoleHomeShell> {
     }
     if (role == UserRole.agentTerrain && safeIndex == 0) {
       return AgentReleveTab(
-        onReleveSavedLocally: () => setState(() => _pendingSyncCount++),
+        onReleveSavedLocally: onReleveSaved,
       );
     }
     if (role == UserRole.agentTerrain && safeIndex == 1) {
@@ -205,7 +270,7 @@ class _RoleHomeShellState extends State<RoleHomeShell> {
     if (role == UserRole.agentTerrain && safeIndex == 2) {
       return AgentSyncTab(
         isOnline: isOnline,
-        onSyncCompleted: () => setState(() => _pendingSyncCount = 0),
+        onSyncCompleted: onSyncDone,
         onGoToReleve: () => setState(() => _selectedIndex = 0),
       );
     }
@@ -222,7 +287,7 @@ class _RoleHomeShellState extends State<RoleHomeShell> {
     }
     if (role == UserRole.chefElevage && safeIndex == 2) {
       return ChefRelevesTab(
-        onReleveSavedLocally: () => setState(() => _pendingSyncCount++),
+        onReleveSavedLocally: onReleveSaved,
       );
     }
     if (role == UserRole.chefElevage && safeIndex == 3) {
@@ -480,10 +545,17 @@ class _RoleHomeShellState extends State<RoleHomeShell> {
 }
 
 class _NetworkStatusBanner extends StatelessWidget {
-  const _NetworkStatusBanner({required this.isOnline, required this.pendingCount});
+  const _NetworkStatusBanner({
+    required this.isOnline,
+    required this.pendingCount,
+    this.isSyncing = false,
+    this.onSyncNow,
+  });
 
   final bool isOnline;
   final int pendingCount;
+  final bool isSyncing;
+  final VoidCallback? onSyncNow;
 
   @override
   Widget build(BuildContext context) {
@@ -499,7 +571,7 @@ class _NetworkStatusBanner extends StatelessWidget {
     return Container(
       width: double.infinity,
       color: bgColor,
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
       child: Row(
         children: [
           Icon(icon, size: 18, color: fgColor),
@@ -510,6 +582,20 @@ class _NetworkStatusBanner extends StatelessWidget {
               style: TextStyle(color: fgColor, fontWeight: FontWeight.w600, fontSize: 13),
             ),
           ),
+          if (onSyncNow != null)
+            TextButton(
+              onPressed: isSyncing ? null : onSyncNow,
+              style: TextButton.styleFrom(
+                foregroundColor: fgColor,
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
+                minimumSize: Size.zero,
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              child: Text(
+                isSyncing ? 'Envoi...' : 'Envoyer',
+                style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12.5),
+              ),
+            ),
         ],
       ),
     );

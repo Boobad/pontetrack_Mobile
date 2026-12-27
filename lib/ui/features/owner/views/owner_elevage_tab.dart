@@ -1,6 +1,12 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/success_popup.dart';
+import '../../../../data/repositories/elevage_repository.dart';
+import '../../../../data/services/api_client.dart';
+import '../../../../domain/models/elevage_models.dart';
+import '../../auth/view_models/auth_view_model.dart';
+import '../../common/lot_transfer_sheet.dart';
 
 /// Page 2 du Propriétaire : Élevage (Lots, Bâtiments & Relevés Quotidiens).
 /// Version UI-First interactive avec données de démonstration réalistes.
@@ -14,9 +20,17 @@ class OwnerElevageTab extends StatefulWidget {
 class _OwnerElevageTabState extends State<OwnerElevageTab> {
   int _subTabIndex = 0; // 0: Lots, 1: Bâtiments, 2: Relevés
   String _lotFilter = 'Actifs';
+  bool _isLoading = false;
+  String? _error;
+
+  List<SoucheModel> _souches = const [
+    SoucheModel(id: 1, nom: 'ISA Brown'),
+    SoucheModel(id: 2, nom: 'Lohmann Brown'),
+  ];
 
   final List<_MockBatiment> _batiments = [
     _MockBatiment(
+      id: 1,
       code: 'BAT-A',
       nom: 'Poulailler Nord A',
       capaciteMax: 2000,
@@ -25,6 +39,7 @@ class _OwnerElevageTabState extends State<OwnerElevageTab> {
       lotCode: 'LOT-2026-01',
     ),
     _MockBatiment(
+      id: 2,
       code: 'BAT-B',
       nom: 'Poulailler Est B',
       capaciteMax: 2000,
@@ -33,6 +48,7 @@ class _OwnerElevageTabState extends State<OwnerElevageTab> {
       lotCode: 'LOT-2026-02',
     ),
     _MockBatiment(
+      id: 3,
       code: 'BAT-C',
       nom: 'Poussinière C',
       capaciteMax: 1200,
@@ -41,6 +57,7 @@ class _OwnerElevageTabState extends State<OwnerElevageTab> {
       lotCode: 'LOT-2026-03',
     ),
     _MockBatiment(
+      id: 4,
       code: 'BAT-D',
       nom: 'Poulailler Sud D',
       capaciteMax: 1500,
@@ -52,6 +69,8 @@ class _OwnerElevageTabState extends State<OwnerElevageTab> {
 
   final List<_MockLot> _lots = [
     _MockLot(
+      id: 1,
+      batimentId: 1,
       codeLot: 'LOT-2026-01',
       batimentCode: 'BAT-A',
       batimentNom: 'Poulailler Nord A',
@@ -66,6 +85,8 @@ class _OwnerElevageTabState extends State<OwnerElevageTab> {
       phase: 'PIC_PONTE',
     ),
     _MockLot(
+      id: 2,
+      batimentId: 2,
       codeLot: 'LOT-2026-02',
       batimentCode: 'BAT-B',
       batimentNom: 'Poulailler Est B',
@@ -80,6 +101,8 @@ class _OwnerElevageTabState extends State<OwnerElevageTab> {
       phase: 'ENTREE_PONTE',
     ),
     _MockLot(
+      id: 3,
+      batimentId: 3,
       codeLot: 'LOT-2026-03',
       batimentCode: 'BAT-C',
       batimentNom: 'Poussinière C',
@@ -94,6 +117,8 @@ class _OwnerElevageTabState extends State<OwnerElevageTab> {
       phase: 'DEMARRAGE',
     ),
     _MockLot(
+      id: 4,
+      batimentId: 4,
       codeLot: 'LOT-2025-04',
       batimentCode: 'BAT-D',
       batimentNom: 'Poulailler Sud D',
@@ -158,6 +183,127 @@ class _OwnerElevageTabState extends State<OwnerElevageTab> {
   ];
 
   @override
+  void initState() {
+    super.initState();
+    Future.microtask(_loadRealData);
+  }
+
+  Future<void> _loadRealData() async {
+    final authVm = context.read<AuthViewModel>();
+    if (authVm.isPreviewMode) return;
+    final fermeId = authVm.activeFerme?.id;
+    if (fermeId == null) return;
+
+    setState(() {
+      _isLoading = true;
+      _error = null;
+    });
+
+    try {
+      final repo = context.read<ElevageRepository>();
+      final results = await Future.wait<dynamic>([
+        repo.listBatiments(fermeId),
+        repo.listLots(fermeId, actifsSeulement: false),
+        repo.listSouches(),
+        repo.listReleves(fermeId).catchError((_) => <ReleveModel>[]),
+      ]);
+
+      final batiments = results[0] as List<BatimentModel>;
+      final lots = results[1] as List<LotModel>;
+      final souches = results[2] as List<SoucheModel>;
+      final releves = results[3] as List<ReleveModel>;
+
+      final latestReleveByLot = <int, ReleveModel>{};
+      for (final r in releves) {
+        latestReleveByLot.putIfAbsent(r.lotId, () => r);
+      }
+
+      final occByBat = <int, int>{};
+      final activeLotByBat = <int, LotModel>{};
+      for (final l in lots) {
+        if (l.isActif) {
+          occByBat[l.batimentId] = (occByBat[l.batimentId] ?? 0) + l.effectifPresent;
+          activeLotByBat.putIfAbsent(l.batimentId, () => l);
+        }
+      }
+
+      if (!mounted) return;
+      setState(() {
+        if (souches.isNotEmpty) _souches = souches;
+        _batiments
+          ..clear()
+          ..addAll(
+            batiments.map((b) {
+              final activeLot = activeLotByBat[b.id];
+              return _MockBatiment(
+                id: b.id,
+                code: b.code,
+                nom: b.nom,
+                capaciteMax: b.capaciteMax,
+                occupants: occByBat[b.id] ?? 0,
+                statut: b.statut,
+                lotCode: activeLot?.codeLot,
+              );
+            }),
+          );
+        _lots
+          ..clear()
+          ..addAll(
+            lots.map((l) {
+              final rel = latestReleveByLot[l.id];
+              return _MockLot(
+                id: l.id,
+                batimentId: l.batimentId,
+                codeLot: l.codeLot,
+                batimentCode: l.batimentCode,
+                batimentNom: l.batimentNom,
+                souche: l.soucheNom,
+                dateArrivee: formatIsoDateFr(l.dateArrivee),
+                effectifInitial: l.effectifInitial,
+                effectifPresent: l.effectifPresent,
+                ageSemaines: l.ageActuelSemaines,
+                tauxPontePct: rel?.tauxPontePct ?? 0.0,
+                consoG: rel?.consoParSujetG ?? 0.0,
+                coutAchat: l.coutAchat != null ? '${l.coutAchat!.toStringAsFixed(0)} FCFA' : '—',
+                phase: l.phase,
+                alerteCapacite: l.alerteCapacite,
+                messageCapacite: l.messageCapacite,
+              );
+            }),
+          );
+        _releves
+          ..clear()
+          ..addAll(
+            releves.map(
+              (r) => _MockReleve(
+                date: formatIsoDateFr(r.dateReleve),
+                codeLot: r.codeLot,
+                auteur: r.auteurNom.isNotEmpty ? r.auteurNom : 'Terrain',
+                alveolesComm: r.alveolesComm,
+                resteUnitesComm: r.resteUnitesComm,
+                casses: r.oeufsFelesCasses,
+                sales: r.oeufsSales,
+                nbMorts: r.nbMorts,
+                motifMortalite: r.motifMortalite,
+                alimentKg: r.quantiteAlimentKg,
+                tauxPontePct: r.tauxPontePct,
+                consoG: r.consoParSujetG,
+                synchronise: r.syncStatut == 'SYNCHRONISE',
+              ),
+            ),
+          );
+        _isLoading = false;
+      });
+    } on ApiFailure catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _isLoading = false;
+        _error = e.message;
+      });
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     return Stack(
       children: [
@@ -190,12 +336,31 @@ class _OwnerElevageTabState extends State<OwnerElevageTab> {
               ),
             ),
             const Divider(height: 1),
+            if (_error != null)
+              Container(
+                width: double.infinity,
+                color: Colors.red.shade50,
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                child: Row(
+                  children: [
+                    const Icon(Icons.error_outline_rounded, color: AppTheme.dangerRed, size: 18),
+                    const SizedBox(width: 8),
+                    Expanded(child: Text(_error!, style: const TextStyle(fontSize: 12.5))),
+                    TextButton(onPressed: _loadRealData, child: const Text('Réessayer')),
+                  ],
+                ),
+              ),
             Expanded(
-              child: switch (_subTabIndex) {
-                0 => _buildLotsView(),
-                1 => _buildBatimentsView(),
-                _ => _buildRelevesView(),
-              },
+              child: _isLoading
+                  ? const Center(child: CircularProgressIndicator())
+                  : RefreshIndicator(
+                      onRefresh: _loadRealData,
+                      child: switch (_subTabIndex) {
+                        0 => _buildLotsView(),
+                        1 => _buildBatimentsView(),
+                        _ => _buildRelevesView(),
+                      },
+                    ),
             ),
           ],
         ),
@@ -417,6 +582,14 @@ class _OwnerElevageTabState extends State<OwnerElevageTab> {
               ],
             ),
 
+            if (!isCloture && lot.alerteCapacite && lot.messageCapacite != null)
+              LotSeparationAlertBanner(
+                message: lot.messageCapacite!,
+                isUrgent: lot.messageCapacite!.contains('requise') ||
+                    lot.messageCapacite!.contains('dépassée'),
+                onTransferTap: () => _openTransferSheet(lot),
+              ),
+
             if (!isCloture) ...[
               const SizedBox(height: 14),
               const Divider(height: 1),
@@ -426,26 +599,40 @@ class _OwnerElevageTabState extends State<OwnerElevageTab> {
                   Expanded(
                     child: OutlinedButton.icon(
                       style: OutlinedButton.styleFrom(
-                        minimumSize: const Size(0, 42),
-                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                        minimumSize: const Size(0, 40),
+                        padding: const EdgeInsets.symmetric(horizontal: 6),
                       ),
                       onPressed: () => _openChangePhaseSheet(lot),
-                      icon: const Icon(Icons.swap_vert_rounded, size: 18),
-                      label: const Text('Phase', style: TextStyle(fontSize: 13.5)),
+                      icon: const Icon(Icons.timeline_rounded, size: 16),
+                      label: const Text('Phase', style: TextStyle(fontSize: 12.5)),
                     ),
                   ),
-                  const SizedBox(width: 10),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: FilledButton.tonalIcon(
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size(0, 40),
+                        padding: const EdgeInsets.symmetric(horizontal: 6),
+                        backgroundColor: Colors.blue.shade50,
+                        foregroundColor: AppTheme.infoBlue,
+                      ),
+                      onPressed: () => _openTransferSheet(lot),
+                      icon: const Icon(Icons.swap_horiz_rounded, size: 16),
+                      label: const Text('Transférer', style: TextStyle(fontSize: 12.5)),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
                   Expanded(
                     child: OutlinedButton.icon(
                       style: OutlinedButton.styleFrom(
-                        minimumSize: const Size(0, 42),
+                        minimumSize: const Size(0, 40),
                         foregroundColor: AppTheme.dangerRed,
-                        side: const BorderSide(color: AppTheme.dangerRed, width: 1.3),
-                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                        side: const BorderSide(color: AppTheme.dangerRed, width: 1.2),
+                        padding: const EdgeInsets.symmetric(horizontal: 6),
                       ),
                       onPressed: () => _confirmCloturerLot(lot),
-                      icon: const Icon(Icons.lock_outline_rounded, size: 18),
-                      label: const Text('Clôturer', style: TextStyle(fontSize: 13.5)),
+                      icon: const Icon(Icons.lock_outline_rounded, size: 16),
+                      label: const Text('Clôturer', style: TextStyle(fontSize: 12.5)),
                     ),
                   ),
                 ],
@@ -681,9 +868,37 @@ class _OwnerElevageTabState extends State<OwnerElevageTab> {
                   trailing: lot.phase == p
                       ? const Icon(Icons.check_circle_rounded, color: AppTheme.primaryGreen)
                       : null,
-                  onTap: () {
-                    setState(() => lot.phase = p);
+                  onTap: () async {
+                    final authVm = context.read<AuthViewModel>();
+                    if (authVm.isPreviewMode) {
+                      setState(() => lot.phase = p);
+                      Navigator.pop(ctx);
+                      return;
+                    }
+                    final fermeId = authVm.activeFerme?.id;
+                    if (fermeId == null) return;
                     Navigator.pop(ctx);
+                    try {
+                      await context.read<ElevageRepository>().updatePhaseLot(fermeId, lot.id, p);
+                      await _loadRealData();
+                      if (!mounted) return;
+                      showSuccessPopup(
+                        context,
+                        title: 'Phase mise à jour !',
+                        subtitle: lot.codeLot,
+                        highlight: _phaseLabel(p),
+                        icon: Icons.timeline_rounded,
+                      );
+                    } on ApiFailure catch (e) {
+                      if (!mounted) return;
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text(e.message),
+                          backgroundColor: AppTheme.dangerRed,
+                          behavior: SnackBarBehavior.floating,
+                        ),
+                      );
+                    }
                   },
                 ),
             ],
@@ -705,21 +920,47 @@ class _OwnerElevageTabState extends State<OwnerElevageTab> {
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Annuler')),
           FilledButton(
             style: FilledButton.styleFrom(backgroundColor: AppTheme.dangerRed),
-            onPressed: () {
-              setState(() {
-                lot.phase = 'CLOTURE';
-                for (final b in _batiments) {
-                  if (b.code == lot.batimentCode) {
-                    b.statut = 'LIBRE';
-                    b.occupants = 0;
-                    b.lotCode = null;
-                  }
-                }
-              });
+            onPressed: () async {
+              final authVm = context.read<AuthViewModel>();
               Navigator.pop(ctx);
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(content: Text('Lot ${lot.codeLot} clôturé et ${lot.batimentCode} libéré.')),
-              );
+              if (authVm.isPreviewMode) {
+                setState(() {
+                  lot.phase = 'CLOTURE';
+                  for (final b in _batiments) {
+                    if (b.code == lot.batimentCode) {
+                      b.statut = 'LIBRE';
+                      b.occupants = 0;
+                      b.lotCode = null;
+                    }
+                  }
+                });
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(content: Text('Lot ${lot.codeLot} clôturé et ${lot.batimentCode} libéré.')),
+                );
+                return;
+              }
+              final fermeId = authVm.activeFerme?.id;
+              if (fermeId == null) return;
+              try {
+                await context.read<ElevageRepository>().cloturerLot(fermeId, lot.id);
+                await _loadRealData();
+                if (!mounted) return;
+                showSuccessPopup(
+                  context,
+                  title: 'Lot clôturé !',
+                  subtitle: '${lot.codeLot} • ${lot.batimentCode} libéré',
+                  icon: Icons.lock_rounded,
+                );
+              } on ApiFailure catch (e) {
+                if (!mounted) return;
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text(e.message),
+                    backgroundColor: AppTheme.dangerRed,
+                    behavior: SnackBarBehavior.floating,
+                  ),
+                );
+              }
             },
             child: const Text('Confirmer la clôture'),
           ),
@@ -729,11 +970,23 @@ class _OwnerElevageTabState extends State<OwnerElevageTab> {
   }
 
   void _openCreateLotSheet() {
-    final codeCtrl = TextEditingController(text: 'LOT-2026-0${_lots.length + 1}');
+    if (_batiments.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Créez d\'abord un poulailler dans l\'onglet Poulaillers.'),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      return;
+    }
+    final freeBats = _batiments.where((b) => b.statut == 'LIBRE').toList();
+    final codeCtrl = TextEditingController(text: 'LOT-${DateTime.now().year}-${(_lots.length + 1).toString().padLeft(2, '0')}');
     final effCtrl = TextEditingController(text: '1000');
     final ageCtrl = TextEditingController(text: '18');
-    String selectedSouche = 'ISA Brown';
-    String selectedBat = _batiments.first.code;
+    final coutCtrl = TextEditingController();
+    SoucheModel selectedSouche = _souches.first;
+    _MockBatiment selectedBat = freeBats.isNotEmpty ? freeBats.first : _batiments.first;
+    bool saving = false;
 
     showModalBottomSheet<void>(
       context: context,
@@ -756,23 +1009,45 @@ class _OwnerElevageTabState extends State<OwnerElevageTab> {
                   decoration: const InputDecoration(labelText: 'Code du lot'),
                 ),
                 const SizedBox(height: 12),
-                DropdownButtonFormField<String>(
-                  initialValue: selectedBat,
+                DropdownButtonFormField<int>(
+                  initialValue: selectedBat.id,
+                  isExpanded: true,
                   decoration: const InputDecoration(labelText: 'Bâtiment (poulailler)'),
                   items: _batiments
-                      .map((b) => DropdownMenuItem(value: b.code, child: Text('${b.code} • ${b.nom}')))
+                      .map(
+                        (b) => DropdownMenuItem(
+                          value: b.id,
+                          child: Text(
+                            '${b.code} • ${b.nom} (${b.statut})',
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      )
                       .toList(),
-                  onChanged: (v) => setModalState(() => selectedBat = v ?? selectedBat),
+                  onChanged: (v) {
+                    if (v != null) {
+                      setModalState(() => selectedBat = _batiments.firstWhere((b) => b.id == v));
+                    }
+                  },
                 ),
                 const SizedBox(height: 12),
-                DropdownButtonFormField<String>(
-                  initialValue: selectedSouche,
+                DropdownButtonFormField<int>(
+                  initialValue: selectedSouche.id,
+                  isExpanded: true,
                   decoration: const InputDecoration(labelText: 'Souche'),
-                  items: const [
-                    DropdownMenuItem(value: 'ISA Brown', child: Text('ISA Brown')),
-                    DropdownMenuItem(value: 'Lohmann Brown', child: Text('Lohmann Brown')),
-                  ],
-                  onChanged: (v) => setModalState(() => selectedSouche = v ?? selectedSouche),
+                  items: _souches
+                      .map(
+                        (s) => DropdownMenuItem(
+                          value: s.id,
+                          child: Text(s.nom, overflow: TextOverflow.ellipsis),
+                        ),
+                      )
+                      .toList(),
+                  onChanged: (v) {
+                    if (v != null) {
+                      setModalState(() => selectedSouche = _souches.firstWhere((s) => s.id == v));
+                    }
+                  },
                 ),
                 const SizedBox(height: 12),
                 Row(
@@ -782,6 +1057,7 @@ class _OwnerElevageTabState extends State<OwnerElevageTab> {
                         controller: effCtrl,
                         keyboardType: TextInputType.number,
                         decoration: const InputDecoration(labelText: 'Effectif initial'),
+                        onChanged: (_) => setModalState(() {}),
                       ),
                     ),
                     const SizedBox(width: 12),
@@ -790,37 +1066,122 @@ class _OwnerElevageTabState extends State<OwnerElevageTab> {
                         controller: ageCtrl,
                         keyboardType: TextInputType.number,
                         decoration: const InputDecoration(labelText: 'Âge (sem.)'),
+                        onChanged: (_) => setModalState(() {}),
                       ),
                     ),
                   ],
                 ),
-                const SizedBox(height: 20),
-                ElevatedButton(
-                  onPressed: () {
-                    final eff = int.tryParse(effCtrl.text) ?? 1000;
-                    final age = int.tryParse(ageCtrl.text) ?? 18;
-                    setState(() {
-                      _lots.insert(
-                        0,
-                        _MockLot(
-                          codeLot: codeCtrl.text.trim().isEmpty ? 'LOT-NEW' : codeCtrl.text.trim(),
-                          batimentCode: selectedBat,
-                          batimentNom: selectedBat,
-                          souche: selectedSouche,
-                          dateArrivee: '23/12/2026',
-                          effectifInitial: eff,
-                          effectifPresent: eff,
-                          ageSemaines: age,
-                          tauxPontePct: 0,
-                          consoG: 90,
-                          coutAchat: '2 500 000 FCFA',
-                          phase: 'DEMARRAGE',
-                        ),
-                      );
-                    });
-                    Navigator.pop(ctx);
+                const SizedBox(height: 12),
+                Builder(
+                  builder: (_) {
+                    final effVal = int.tryParse(effCtrl.text.trim()) ?? 0;
+                    final ageVal = int.tryParse(ageCtrl.text.trim()) ?? 0;
+                    return LotCapacityHintBanner(
+                      batimentCode: selectedBat.code,
+                      capaciteAdulte: selectedBat.capaciteMax,
+                      occupantsActuels: selectedBat.occupants,
+                      effectifDemande: effVal,
+                      ageSemaines: ageVal,
+                    );
                   },
-                  child: const Text('Enregistrer le lot'),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: coutCtrl,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(
+                    labelText: 'Coût d\'achat (FCFA, optionnel)',
+                    suffixText: 'FCFA',
+                  ),
+                ),
+                const SizedBox(height: 20),
+                Builder(
+                  builder: (_) {
+                    final effVal = int.tryParse(effCtrl.text.trim()) ?? 0;
+                    final ageVal = int.tryParse(ageCtrl.text.trim()) ?? 0;
+                    final maxCap = capaciteAutoriseeParAge(selectedBat.capaciteMax, ageVal);
+                    final placesRest = (maxCap - selectedBat.occupants).clamp(0, 999999);
+                    final overCap = effVal <= 0 || effVal > placesRest;
+                    return ElevatedButton(
+                      onPressed: (saving || overCap)
+                          ? null
+                          : () async {
+                              final code = codeCtrl.text.trim().isEmpty ? 'LOT-NEW' : codeCtrl.text.trim();
+                              final eff = int.tryParse(effCtrl.text) ?? 1000;
+                              final age = int.tryParse(ageCtrl.text) ?? 0;
+                              final cout = double.tryParse(coutCtrl.text.trim().replaceAll(' ', ''));
+                              final authVm = context.read<AuthViewModel>();
+
+                              if (authVm.isPreviewMode) {
+                                setState(() {
+                                  _lots.insert(
+                                    0,
+                                    _MockLot(
+                                      id: _lots.length + 10,
+                                      batimentId: selectedBat.id,
+                                      codeLot: code,
+                                      batimentCode: selectedBat.code,
+                                      batimentNom: selectedBat.nom,
+                                      souche: selectedSouche.nom,
+                                      dateArrivee: formatIsoDateFr(todayIsoDate()),
+                                      effectifInitial: eff,
+                                      effectifPresent: eff,
+                                      ageSemaines: age,
+                                      tauxPontePct: 0,
+                                      consoG: 90,
+                                      coutAchat: cout != null ? '${cout.toStringAsFixed(0)} FCFA' : '—',
+                                      phase: 'DEMARRAGE',
+                                    ),
+                                  );
+                                  selectedBat.occupants += eff;
+                                  selectedBat.statut = 'OCCUPE';
+                                  selectedBat.lotCode = code;
+                                });
+                                Navigator.pop(ctx);
+                              } else {
+                                final fermeId = authVm.activeFerme?.id;
+                                if (fermeId == null) return;
+                                setModalState(() => saving = true);
+                                try {
+                                  await context.read<ElevageRepository>().createLot(
+                                        fermeId,
+                                        batimentId: selectedBat.id,
+                                        soucheId: selectedSouche.id,
+                                        codeLot: code,
+                                        dateArrivee: todayIsoDate(),
+                                        effectifInitial: eff,
+                                        ageInitialSemaines: age,
+                                        coutAchat: cout,
+                                      );
+                                  if (!ctx.mounted) return;
+                                  Navigator.pop(ctx);
+                                  await _loadRealData();
+                                } on ApiFailure catch (e) {
+                                  if (!ctx.mounted) return;
+                                  setModalState(() => saving = false);
+                                  if (!mounted) return;
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(
+                                      content: Text(e.message),
+                                      backgroundColor: AppTheme.dangerRed,
+                                      behavior: SnackBarBehavior.floating,
+                                    ),
+                                  );
+                                  return;
+                                }
+                              }
+                              if (!mounted) return;
+                              showSuccessPopup(
+                                context,
+                                title: 'Nouvelle bande créée !',
+                                subtitle: '$code • ${selectedBat.nom}',
+                                highlight: '$eff poules (${selectedSouche.nom})',
+                                icon: Icons.egg_rounded,
+                              );
+                            },
+                      child: Text(saving ? 'Enregistrement...' : 'Enregistrer le lot'),
+                    );
+                  },
                 ),
               ],
             ),
@@ -830,10 +1191,110 @@ class _OwnerElevageTabState extends State<OwnerElevageTab> {
     );
   }
 
+  Future<void> _openTransferSheet(_MockLot lot) async {
+    final options = _batiments
+        .map(
+          (b) => TransferBatimentOption(
+            id: b.id,
+            code: b.code,
+            nom: b.nom,
+            capaciteAdulte: b.capaciteMax,
+            occupantsActuels: b.occupants,
+            statut: b.statut,
+          ),
+        )
+        .toList();
+
+    await showLotTransferSheet(
+      context: context,
+      lotCode: lot.codeLot,
+      sourceBatimentId: lot.batimentId,
+      sourceBatimentCode: lot.batimentCode,
+      effectifPresent: lot.effectifPresent,
+      ageSemaines: lot.ageSemaines,
+      batiments: options,
+      onSubmit: (submission) async {
+        final authVm = context.read<AuthViewModel>();
+        if (authVm.isPreviewMode) {
+          final dest = submission.batimentDestination;
+          final isFull = submission.quantite >= lot.effectifPresent;
+          setState(() {
+            final srcBat = _batiments.firstWhere((b) => b.id == lot.batimentId);
+            final dstBat = _batiments.firstWhere((b) => b.id == dest.id);
+            srcBat.occupants = (srcBat.occupants - submission.quantite).clamp(0, 999999);
+            dstBat.occupants += submission.quantite;
+            dstBat.statut = 'OCCUPE';
+            if (isFull) {
+              lot.batimentId = dest.id;
+              lot.batimentCode = dest.code;
+              lot.batimentNom = dest.nom;
+              if (srcBat.occupants == 0) {
+                srcBat.statut = 'LIBRE';
+                srcBat.lotCode = null;
+              }
+              dstBat.lotCode = lot.codeLot;
+            } else {
+              lot.effectifPresent -= submission.quantite;
+              final newCode = (submission.nouveauCodeLot?.isNotEmpty ?? false)
+                  ? submission.nouveauCodeLot!
+                  : '${lot.codeLot}-T1';
+              _lots.insert(
+                0,
+                _MockLot(
+                  id: _lots.length + 20,
+                  batimentId: dest.id,
+                  codeLot: newCode,
+                  batimentCode: dest.code,
+                  batimentNom: dest.nom,
+                  souche: lot.souche,
+                  dateArrivee: lot.dateArrivee,
+                  effectifInitial: submission.quantite,
+                  effectifPresent: submission.quantite,
+                  ageSemaines: lot.ageSemaines,
+                  tauxPontePct: lot.tauxPontePct,
+                  consoG: lot.consoG,
+                  coutAchat: '—',
+                  phase: lot.phase,
+                ),
+              );
+              dstBat.lotCode = newCode;
+            }
+          });
+        } else {
+          final fermeId = authVm.activeFerme?.id;
+          if (fermeId == null) return 'Aucune ferme active.';
+          try {
+            await context.read<ElevageRepository>().transfererLot(
+                  fermeId,
+                  lot.id,
+                  batimentDestinationId: submission.batimentDestination.id,
+                  quantite: submission.quantite,
+                  nouveauCodeLot: submission.nouveauCodeLot,
+                );
+            await _loadRealData();
+          } on ApiFailure catch (e) {
+            return e.message;
+          }
+        }
+        if (mounted) {
+          showSuccessPopup(
+            context,
+            title: 'Transfert effectué !',
+            subtitle: '${lot.batimentCode} → ${submission.batimentDestination.code}',
+            highlight: '${submission.quantite} sujet(s) transféré(s)',
+            icon: Icons.swap_horiz_rounded,
+          );
+        }
+        return null;
+      },
+    );
+  }
+
   void _openCreateBatimentSheet() {
-    final codeCtrl = TextEditingController(text: 'BAT-E');
-    final nomCtrl = TextEditingController(text: 'Poulailler Ouest E');
+    final codeCtrl = TextEditingController(text: 'BAT-${String.fromCharCode(65 + (_batiments.length % 26))}');
+    final nomCtrl = TextEditingController(text: 'Poulailler Ouest');
     final capCtrl = TextEditingController(text: '2000');
+    bool saving = false;
 
     showModalBottomSheet<void>(
       context: context,
@@ -841,49 +1302,90 @@ class _OwnerElevageTabState extends State<OwnerElevageTab> {
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
-      builder: (ctx) => Padding(
-        padding: EdgeInsets.fromLTRB(20, 20, 20, MediaQuery.viewInsetsOf(ctx).bottom + 20),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const Text('Nouveau bâtiment (poulailler)', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
-            const SizedBox(height: 14),
-            TextField(controller: codeCtrl, decoration: const InputDecoration(labelText: 'Code (ex: BAT-E)')),
-            const SizedBox(height: 12),
-            TextField(controller: nomCtrl, decoration: const InputDecoration(labelText: 'Nom du bâtiment')),
-            const SizedBox(height: 12),
-            TextField(
-              controller: capCtrl,
-              keyboardType: TextInputType.number,
-              decoration: const InputDecoration(labelText: 'Capacité maximale (sujets)'),
-            ),
-            const SizedBox(height: 20),
-            ElevatedButton(
-              onPressed: () {
-                setState(() {
-                  _batiments.add(
-                    _MockBatiment(
-                      code: codeCtrl.text.trim().toUpperCase(),
-                      nom: nomCtrl.text.trim(),
-                      capaciteMax: int.tryParse(capCtrl.text) ?? 1500,
-                      occupants: 0,
-                      statut: 'LIBRE',
-                      lotCode: null,
-                    ),
-                  );
-                });
-                Navigator.pop(ctx);
-                showSuccessPopup(
-                  context,
-                  title: 'Poulailler ajouté !',
-                  subtitle: 'Prêt à accueillir une nouvelle bande.',
-                  icon: Icons.home_work_rounded,
-                );
-              },
-              child: const Text('Créer le bâtiment'),
-            ),
-          ],
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setModalState) => Padding(
+          padding: EdgeInsets.fromLTRB(20, 20, 20, MediaQuery.viewInsetsOf(ctx).bottom + 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Text('Nouveau bâtiment (poulailler)', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
+              const SizedBox(height: 14),
+              TextField(controller: codeCtrl, decoration: const InputDecoration(labelText: 'Code (ex: BAT-E)')),
+              const SizedBox(height: 12),
+              TextField(controller: nomCtrl, decoration: const InputDecoration(labelText: 'Nom du bâtiment')),
+              const SizedBox(height: 12),
+              TextField(
+                controller: capCtrl,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(labelText: 'Capacité maximale (sujets)'),
+              ),
+              const SizedBox(height: 20),
+              ElevatedButton(
+                onPressed: saving
+                    ? null
+                    : () async {
+                        final code = codeCtrl.text.trim().toUpperCase();
+                        final nom = nomCtrl.text.trim();
+                        final cap = int.tryParse(capCtrl.text) ?? 1500;
+                        if (code.isEmpty || nom.isEmpty) return;
+
+                        final authVm = context.read<AuthViewModel>();
+                        if (authVm.isPreviewMode) {
+                          setState(() {
+                            _batiments.add(
+                              _MockBatiment(
+                                id: _batiments.length + 10,
+                                code: code,
+                                nom: nom,
+                                capaciteMax: cap,
+                                occupants: 0,
+                                statut: 'LIBRE',
+                                lotCode: null,
+                              ),
+                            );
+                          });
+                          Navigator.pop(ctx);
+                        } else {
+                          final fermeId = authVm.activeFerme?.id;
+                          if (fermeId == null) return;
+                          setModalState(() => saving = true);
+                          try {
+                            await context.read<ElevageRepository>().createBatiment(
+                                  fermeId,
+                                  code: code,
+                                  nom: nom,
+                                  capaciteMax: cap,
+                                );
+                            if (!ctx.mounted) return;
+                            Navigator.pop(ctx);
+                            await _loadRealData();
+                          } on ApiFailure catch (e) {
+                            if (!ctx.mounted) return;
+                            setModalState(() => saving = false);
+                            if (!mounted) return;
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(e.message),
+                                backgroundColor: AppTheme.dangerRed,
+                                behavior: SnackBarBehavior.floating,
+                              ),
+                            );
+                            return;
+                          }
+                        }
+                        if (!mounted) return;
+                        showSuccessPopup(
+                          context,
+                          title: 'Poulailler ajouté !',
+                          subtitle: 'Prêt à accueillir une nouvelle bande.',
+                          icon: Icons.home_work_rounded,
+                        );
+                      },
+                child: Text(saving ? 'Création...' : 'Créer le bâtiment'),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -996,30 +1498,63 @@ class _OwnerElevageTabState extends State<OwnerElevageTab> {
                   ),
                   const SizedBox(height: 16),
                   ElevatedButton.icon(
-                    onPressed: () {
+                    onPressed: () async {
                       final kg = double.tryParse(alimCtrl.text.replaceAll(',', '.')) ?? 0;
-                      setState(() {
-                        selectedLot.effectifPresent = eff;
-                        _releves.insert(
-                          0,
-                          _MockReleve(
-                            date: '23/12/2026',
-                            codeLot: selectedLot.codeLot,
-                            auteur: 'Jean Kouassi',
-                            alveolesComm: alveoles,
-                            resteUnitesComm: 0,
-                            casses: 0,
-                            sales: 0,
-                            nbMorts: nbMorts,
-                            motifMortalite: nbMorts > 0 ? motif : null,
-                            alimentKg: kg,
-                            tauxPontePct: double.tryParse(tpPreview) ?? 0,
-                            consoG: double.parse((kg * 1000 / eff).toStringAsFixed(1)),
-                            synchronise: true,
-                          ),
-                        );
-                      });
-                      Navigator.pop(ctx);
+                      final authVm = context.read<AuthViewModel>();
+                      if (authVm.isPreviewMode) {
+                        setState(() {
+                          selectedLot.effectifPresent = eff;
+                          _releves.insert(
+                            0,
+                            _MockReleve(
+                              date: formatIsoDateFr(todayIsoDate()),
+                              codeLot: selectedLot.codeLot,
+                              auteur: authVm.user?.nomComplet ?? 'Propriétaire',
+                              alveolesComm: alveoles,
+                              resteUnitesComm: 0,
+                              casses: 0,
+                              sales: 0,
+                              nbMorts: nbMorts,
+                              motifMortalite: nbMorts > 0 ? motif : null,
+                              alimentKg: kg,
+                              tauxPontePct: double.tryParse(tpPreview) ?? 0,
+                              consoG: double.parse((kg * 1000 / eff).toStringAsFixed(1)),
+                              synchronise: true,
+                            ),
+                          );
+                        });
+                        Navigator.pop(ctx);
+                      } else {
+                        final fermeId = authVm.activeFerme?.id;
+                        if (fermeId == null) return;
+                        try {
+                          await context.read<ElevageRepository>().saveReleveOfflineFirst(
+                                fermeId: fermeId,
+                                lotId: selectedLot.id,
+                                codeLot: selectedLot.codeLot,
+                                dateReleve: todayIsoDate(),
+                                passage: 'Matin',
+                                alveolesCommercialisables: alveoles,
+                                quantiteAlimentKg: kg,
+                                nbMorts: nbMorts,
+                                motifMortalite: nbMorts > 0 ? motif : null,
+                              );
+                          if (!ctx.mounted) return;
+                          Navigator.pop(ctx);
+                          await _loadRealData();
+                        } on ApiFailure catch (e) {
+                          if (!mounted) return;
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(e.message),
+                              backgroundColor: AppTheme.dangerRed,
+                              behavior: SnackBarBehavior.floating,
+                            ),
+                          );
+                          return;
+                        }
+                      }
+                      if (!mounted) return;
                       showSuccessPopup(
                         context,
                         title: 'Ramassage enregistré !',
@@ -1150,6 +1685,7 @@ class _BigCounterRow extends StatelessWidget {
 
 class _MockBatiment {
   _MockBatiment({
+    required this.id,
     required this.code,
     required this.nom,
     required this.capaciteMax,
@@ -1158,6 +1694,7 @@ class _MockBatiment {
     this.lotCode,
   });
 
+  final int id;
   final String code;
   final String nom;
   final int capaciteMax;
@@ -1168,6 +1705,8 @@ class _MockBatiment {
 
 class _MockLot {
   _MockLot({
+    required this.id,
+    required this.batimentId,
     required this.codeLot,
     required this.batimentCode,
     required this.batimentNom,
@@ -1180,11 +1719,15 @@ class _MockLot {
     required this.consoG,
     required this.coutAchat,
     required this.phase,
+    this.alerteCapacite = false,
+    this.messageCapacite,
   });
 
+  final int id;
+  int batimentId;
   final String codeLot;
-  final String batimentCode;
-  final String batimentNom;
+  String batimentCode;
+  String batimentNom;
   final String souche;
   final String dateArrivee;
   final int effectifInitial;
@@ -1194,6 +1737,8 @@ class _MockLot {
   final double consoG;
   final String coutAchat;
   String phase;
+  final bool alerteCapacite;
+  final String? messageCapacite;
 }
 
 class _MockReleve {

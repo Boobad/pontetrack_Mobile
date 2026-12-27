@@ -1,5 +1,6 @@
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
+import '../../domain/models/elevage_models.dart';
 
 /// Base SQLite locale (Offline-First) pour :
 /// - Stocker les relevés quotidiens saisis sans réseau (`releves_offline`)
@@ -60,11 +61,105 @@ class LocalDbService {
     return _db!;
   }
 
+  // ---------------------------------------------------------------------------
+  // CACHE LOTS (HORS-LIGNE)
+  // ---------------------------------------------------------------------------
+
+  Future<void> cacheLots(int fermeId, List<LotModel> lots) async {
+    final db = await database;
+    await db.transaction((txn) async {
+      await txn.delete('lots_cache', where: 'ferme_id = ?', whereArgs: [fermeId]);
+      for (final lot in lots) {
+        await txn.insert(
+          'lots_cache',
+          lot.toCacheMap(),
+          conflictAlgorithm: ConflictAlgorithm.replace,
+        );
+      }
+    });
+  }
+
+  Future<List<LotModel>> getCachedLots(int fermeId, {bool actifsSeulement = false}) async {
+    final db = await database;
+    final rows = await db.query(
+      'lots_cache',
+      where: actifsSeulement ? 'ferme_id = ? AND phase != ?' : 'ferme_id = ?',
+      whereArgs: actifsSeulement ? [fermeId, 'CLOTURE'] : [fermeId],
+      orderBy: 'code_lot ASC',
+    );
+    return rows.map(LotModel.fromCacheMap).toList();
+  }
+
+  // ---------------------------------------------------------------------------
+  // FILE D'ATTENTE RELEVÉS OFFLINE-FIRST
+  // ---------------------------------------------------------------------------
+
+  Future<void> insertOfflineReleve(OfflineReleveRecord record) async {
+    final db = await database;
+    await db.insert(
+      'releves_offline',
+      record.toSqlMap(),
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+
+  Future<List<OfflineReleveRecord>> getOfflineReleves(int fermeId, {int limit = 50}) async {
+    final db = await database;
+    final rows = await db.query(
+      'releves_offline',
+      where: 'ferme_id = ?',
+      whereArgs: [fermeId],
+      orderBy: 'date_saisie_locale DESC',
+      limit: limit,
+    );
+    return rows.map(OfflineReleveRecord.fromSqlMap).toList();
+  }
+
+  Future<List<OfflineReleveRecord>> getPendingReleves(int fermeId) async {
+    final db = await database;
+    final rows = await db.query(
+      'releves_offline',
+      where: 'ferme_id = ? AND sync_statut != ?',
+      whereArgs: [fermeId, 'SYNCHRONISE'],
+      orderBy: 'date_saisie_locale ASC',
+    );
+    return rows.map(OfflineReleveRecord.fromSqlMap).toList();
+  }
+
+  Future<void> markReleveSynced(String clientUuid) async {
+    final db = await database;
+    await db.update(
+      'releves_offline',
+      {'sync_statut': 'SYNCHRONISE', 'erreur_sync': null},
+      where: 'client_uuid = ?',
+      whereArgs: [clientUuid],
+    );
+  }
+
+  Future<void> markReleveError(String clientUuid, String error) async {
+    final db = await database;
+    await db.update(
+      'releves_offline',
+      {'sync_statut': 'ERREUR', 'erreur_sync': error},
+      where: 'client_uuid = ?',
+      whereArgs: [clientUuid],
+    );
+  }
+
+  Future<void> deleteOfflineReleve(String clientUuid) async {
+    final db = await database;
+    await db.delete(
+      'releves_offline',
+      where: 'client_uuid = ?',
+      whereArgs: [clientUuid],
+    );
+  }
+
   Future<int> countPendingReleves(int fermeId) async {
     final db = await database;
     final res = await db.rawQuery(
-      'SELECT COUNT(*) as total FROM releves_offline WHERE ferme_id = ? AND sync_statut = ?',
-      [fermeId, 'EN_ATTENTE'],
+      'SELECT COUNT(*) as total FROM releves_offline WHERE ferme_id = ? AND sync_statut != ?',
+      [fermeId, 'SYNCHRONISE'],
     );
     return Sqflite.firstIntValue(res) ?? 0;
   }
