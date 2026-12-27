@@ -65,6 +65,25 @@ class LotCapacityHintBanner extends StatelessWidget {
         ? AppTheme.dangerRed.withValues(alpha: 0.45)
         : AppTheme.primaryGreen.withValues(alpha: 0.3);
     final fg = over ? AppTheme.dangerRed : AppTheme.primaryGreen;
+    final animal = ageSemaines < 8 ? 'poussins' : 'poules';
+
+    final String title;
+    final String body;
+    if (over) {
+      title = 'Trop de $animal pour $batimentCode';
+      body = occupantsActuels > 0
+          ? 'Il reste seulement $placesRestantes places disponibles dans ce poulailler à cet âge. Réduisez le nombre ou choisissez un autre poulailler.'
+          : 'À cet âge, ce poulailler peut accueillir au maximum $placesRestantes $animal. Réduisez le nombre ou utilisez un autre poulailler.';
+    } else {
+      title = 'Place disponible : $placesRestantes $animal';
+      if (ageSemaines < 4) {
+        body = 'Poussins de moins d\'1 mois. Pensez à les séparer dans un autre poulailler dès qu\'ils auront 1 mois.';
+      } else if (ageSemaines < 8) {
+        body = 'Entre 1 et 2 mois. À partir de 2 mois, ce poulailler ne devra pas dépasser $capaciteAdulte poules.';
+      } else {
+        body = 'Capacité normale du poulailler pour les poules adultes.';
+      }
+    }
 
     return Container(
       width: double.infinity,
@@ -88,25 +107,18 @@ class LotCapacityHintBanner extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  over
-                      ? 'Capacité dépassée pour $batimentCode !'
-                      : '${libelleTrancheCapacite(ageSemaines)} • Max $capaciteAutorisee',
+                  title,
                   style: TextStyle(
-                    fontSize: 12.8,
+                    fontSize: 13,
                     fontWeight: FontWeight.w800,
                     color: fg,
                   ),
                 ),
                 const SizedBox(height: 3),
                 Text(
-                  over
-                      ? 'À $ageSemaines sem. (${libelleTrancheCapacite(ageSemaines)}), '
-                          '$batimentCode (adulte : $capaciteAdulte) accepte au maximum '
-                          '$placesRestantes sujet(s) supplémentaire(s). Réduisez l\'effectif ou séparez en plusieurs bâtiments.'
-                      : 'Règle de densité : < 1 mois = ${capaciteAdulte * 4} • '
-                          '1-2 mois = ${capaciteAdulte * 2} • 2 mois+ = $capaciteAdulte sujets.',
+                  body,
                   style: TextStyle(
-                    fontSize: 11.8,
+                    fontSize: 12,
                     color: over ? AppTheme.dangerRed : Colors.grey.shade800,
                   ),
                 ),

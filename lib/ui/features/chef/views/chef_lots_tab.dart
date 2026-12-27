@@ -1483,8 +1483,7 @@ class _LotCard extends StatelessWidget {
             if (lot.alerteCapacite && lot.messageCapacite != null && onTransfer != null)
               LotSeparationAlertBanner(
                 message: lot.messageCapacite!,
-                isUrgent: lot.messageCapacite!.contains('requise') ||
-                    lot.messageCapacite!.contains('dépassée'),
+                isUrgent: lot.messageCapacite!.contains('trop plein'),
                 onTransferTap: onTransfer!,
               ),
             const SizedBox(height: 12),

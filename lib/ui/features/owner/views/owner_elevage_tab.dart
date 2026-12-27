@@ -585,8 +585,7 @@ class _OwnerElevageTabState extends State<OwnerElevageTab> {
             if (!isCloture && lot.alerteCapacite && lot.messageCapacite != null)
               LotSeparationAlertBanner(
                 message: lot.messageCapacite!,
-                isUrgent: lot.messageCapacite!.contains('requise') ||
-                    lot.messageCapacite!.contains('dépassée'),
+                isUrgent: lot.messageCapacite!.contains('trop plein'),
                 onTransferTap: () => _openTransferSheet(lot),
               ),
 

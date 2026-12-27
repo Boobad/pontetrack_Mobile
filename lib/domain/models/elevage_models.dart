@@ -459,9 +459,9 @@ int capaciteAutoriseeParAge(int capaciteAdulte, int ageSemaines) {
 }
 
 String libelleTrancheCapacite(int ageSemaines) {
-  if (ageSemaines < 4) return 'Poussins < 1 mois (×4)';
-  if (ageSemaines < 8) return '1 à 2 mois (×2)';
-  return '2 mois et + (capacité adulte ×1)';
+  if (ageSemaines < 4) return 'Poussins de moins d\'1 mois';
+  if (ageSemaines < 8) return 'Poussins entre 1 et 2 mois';
+  return 'Poules de 2 mois et plus';
 }
 
 /// Extrait le moment `[Matin]`, `[Midi]` ou `[Soir]` stocké au début du commentaire.
