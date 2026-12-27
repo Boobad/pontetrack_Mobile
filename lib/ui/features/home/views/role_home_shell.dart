@@ -14,6 +14,7 @@ import '../../chef/views/chef_releves_tab.dart';
 import '../../chef/views/chef_sante_tab.dart';
 import '../../chef/views/chef_stocks_tab.dart';
 import '../../commercial/views/commercial_clients_tab.dart';
+import '../../commercial/views/commercial_creances_tab.dart';
 import '../../commercial/views/commercial_ventes_tab.dart';
 import '../../owner/views/owner_dashboard_tab.dart';
 import '../../owner/views/owner_elevage_tab.dart';
@@ -204,6 +205,9 @@ class _RoleHomeShellState extends State<RoleHomeShell> {
         onGoToVentes: () => setState(() => _selectedIndex = 0),
         onGoToCreances: () => setState(() => _selectedIndex = 2),
       );
+    }
+    if (role == UserRole.commercial && safeIndex == 2) {
+      return const CommercialCreancesTab();
     }
 
     return Center(
