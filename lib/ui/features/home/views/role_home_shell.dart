@@ -42,11 +42,15 @@ class _RoleHomeShellState extends State<RoleHomeShell> {
   // recharger toutes les API à chaque changement d'onglet.
   String? _activeScopeKey;
   final Set<int> _visitedTabs = {0};
+  int _dashboardRefreshTick = 0;
 
   void _selectTab(int index) {
     setState(() {
       _selectedIndex = index;
       _visitedTabs.add(index);
+      if (index == 0) {
+        _dashboardRefreshTick++;
+      }
     });
   }
 
@@ -135,8 +139,14 @@ class _RoleHomeShellState extends State<RoleHomeShell> {
   Widget build(BuildContext context) {
     final authVm = context.watch<AuthViewModel>();
     final isOnline = context.watch<ConnectivityService>().isOnline;
-    final user = authVm.user!;
-    final ferme = authVm.activeFerme!;
+    final user = authVm.user;
+    final ferme = authVm.activeFerme;
+    if (user == null || ferme == null) {
+      return const Scaffold(
+        backgroundColor: Color(0xFFF6F9F6),
+        body: SizedBox.shrink(),
+      );
+    }
     final tabs = _tabsForRole(user.role);
     final scopeKey = 'ferme_${ferme.id}_${user.role.name}_${authVm.isPreviewMode}';
     if (_activeScopeKey != scopeKey) {
@@ -271,6 +281,7 @@ class _RoleHomeShellState extends State<RoleHomeShell> {
     if (role == UserRole.proprietaire && safeIndex == 0) {
       return OwnerDashboardTab(
         fermeNom: ferme.nom,
+        refreshTick: _dashboardRefreshTick,
         onNavigateTab: _selectTab,
       );
     }
@@ -306,6 +317,7 @@ class _RoleHomeShellState extends State<RoleHomeShell> {
     if (role == UserRole.chefElevage && safeIndex == 0) {
       return ChefDashboardTab(
         fermeNom: ferme.nom,
+        refreshTick: _dashboardRefreshTick,
         onNavigateTab: _selectTab,
       );
     }
@@ -399,7 +411,7 @@ class _RoleHomeShellState extends State<RoleHomeShell> {
               style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
             ),
             const SizedBox(height: 12),
-            for (final f in authVm.user!.fermes)
+            for (final f in (authVm.user?.fermes ?? const <FermeResume>[]))
               ListTile(
                 leading: const Icon(Icons.agriculture, color: AppTheme.primaryGreen),
                 title: Text(f.nom),
@@ -547,29 +559,246 @@ class _RoleHomeShellState extends State<RoleHomeShell> {
   }
 
   Future<void> _confirmLogout(BuildContext context, AuthViewModel authVm) async {
-    final choice = await showDialog<String>(
+    final user = authVm.user;
+    final ferme = authVm.activeFerme;
+    final rawInit =
+        '${(user?.prenom.isNotEmpty ?? false) ? user!.prenom[0] : ''}${(user?.nom.isNotEmpty ?? false) ? user!.nom[0] : ''}'
+            .toUpperCase();
+    final initials = rawInit.isEmpty ? 'U' : rawInit;
+    bool disconnecting = false;
+    String? activeMode;
+
+    await showModalBottomSheet<void>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Déconnexion'),
-        content: const Text('Voulez-vous vous déconnecter de cet appareil ou de tous vos appareils ?'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Annuler')),
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, 'all'),
-            child: const Text('Tous les appareils', style: TextStyle(color: AppTheme.dangerRed)),
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      ),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setModalState) => SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(22, 12, 22, 22),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Center(
+                  child: Container(
+                    width: 44,
+                    height: 4.5,
+                    decoration: BoxDecoration(
+                      color: Colors.grey.shade300,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 18),
+                Center(
+                  child: Container(
+                    width: 68,
+                    height: 68,
+                    decoration: BoxDecoration(
+                      color: AppTheme.dangerRed.withValues(alpha: 0.12),
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(
+                      Icons.logout_rounded,
+                      color: AppTheme.dangerRed,
+                      size: 34,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                const Text(
+                  'Se déconnecter ?',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 21,
+                    fontWeight: FontWeight.w900,
+                    color: Colors.black87,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  'Vous pourrez vous reconnecter à tout moment avec votre compte.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 13.5, color: Colors.grey.shade700),
+                ),
+                const SizedBox(height: 16),
+
+                // Carte récapitulative du compte connecté
+                if (user != null)
+                  Container(
+                    padding: const EdgeInsets.all(13),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF6F9F6),
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: AppTheme.primaryGreen.withValues(alpha: 0.18)),
+                    ),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 44,
+                          height: 44,
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            color: AppTheme.primaryGreen,
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          child: Text(
+                            initials,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.w900,
+                              fontSize: 16,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                user.nomComplet,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w800,
+                                  fontSize: 15,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                '${user.role.label}${ferme != null ? " • ${ferme.nom}" : ""}',
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  color: Colors.grey.shade700,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+
+                // Information rassurante si des relevés locaux attendent une synchronisation
+                if (_pendingSyncCount > 0) ...[
+                  const SizedBox(height: 12),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFFF8E1),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: AppTheme.accentAmber.withValues(alpha: 0.45)),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.info_outline_rounded, color: AppTheme.accentAmber, size: 20),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            '$_pendingSyncCount ramassage(s) en attente d\'envoi resteront sauvegardés sur ce téléphone.',
+                            style: TextStyle(
+                              fontSize: 12.2,
+                              fontWeight: FontWeight.w600,
+                              color: Colors.brown.shade800,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+
+                const SizedBox(height: 18),
+
+                // Bouton principal : déconnexion de cet appareil
+                FilledButton.icon(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: AppTheme.dangerRed,
+                    foregroundColor: Colors.white,
+                    minimumSize: const Size(double.infinity, 52),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                  ),
+                  onPressed: disconnecting
+                      ? null
+                      : () async {
+                          setModalState(() {
+                            disconnecting = true;
+                            activeMode = 'one';
+                          });
+                          if (ctx.mounted) Navigator.pop(ctx);
+                          await authVm.logout(allDevices: false);
+                        },
+                  icon: (disconnecting && activeMode == 'one')
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2.2, color: Colors.white),
+                        )
+                      : const Icon(Icons.phone_android_rounded, size: 20),
+                  label: const Text(
+                    'Déconnecter cet appareil',
+                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+                  ),
+                ),
+
+                const SizedBox(height: 10),
+
+                // Bouton secondaire : tous les appareils
+                OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: AppTheme.dangerRed,
+                    side: BorderSide(color: AppTheme.dangerRed.withValues(alpha: 0.4)),
+                    minimumSize: const Size(double.infinity, 48),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                  ),
+                  onPressed: disconnecting
+                      ? null
+                      : () async {
+                          setModalState(() {
+                            disconnecting = true;
+                            activeMode = 'all';
+                          });
+                          if (ctx.mounted) Navigator.pop(ctx);
+                          await authVm.logout(allDevices: true);
+                        },
+                  icon: (disconnecting && activeMode == 'all')
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2.2, color: AppTheme.dangerRed),
+                        )
+                      : const Icon(Icons.devices_other_rounded, size: 19),
+                  label: const Text(
+                    'Déconnecter tous mes appareils',
+                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+                  ),
+                ),
+
+                const SizedBox(height: 6),
+
+                TextButton(
+                  style: TextButton.styleFrom(
+                    minimumSize: const Size(double.infinity, 44),
+                    foregroundColor: Colors.grey.shade700,
+                  ),
+                  onPressed: disconnecting ? null : () => Navigator.pop(ctx),
+                  child: const Text(
+                    'Rester connecté',
+                    style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700),
+                  ),
+                ),
+              ],
+            ),
           ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, 'one'),
-            child: const Text('Cet appareil'),
-          ),
-        ],
+        ),
       ),
     );
-    if (choice == 'one') {
-      await authVm.logout(allDevices: false);
-    } else if (choice == 'all') {
-      await authVm.logout(allDevices: true);
-    }
   }
 }
 

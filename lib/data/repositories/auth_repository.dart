@@ -137,13 +137,18 @@ class AuthRepository {
 
   Future<void> logout({bool allDevices = false}) async {
     try {
+      final opts = Options(
+        sendTimeout: const Duration(seconds: 3),
+        receiveTimeout: const Duration(seconds: 3),
+      );
       if (allDevices) {
-        await _apiClient.dio.post<void>('/api/auth/logout-all');
+        await _apiClient.dio.post<void>('/api/auth/logout-all', options: opts);
       } else {
         final refresh = await _tokenStorage.getRefreshToken();
         await _apiClient.dio.post<void>(
           '/api/auth/logout',
           data: refresh != null ? {'refreshToken': refresh} : null,
+          options: opts,
         );
       }
     } catch (_) {

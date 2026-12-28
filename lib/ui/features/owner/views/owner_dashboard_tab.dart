@@ -1,4 +1,3 @@
-import 'package:fl_chart/fl_chart.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import '../../../../core/theme/app_theme.dart';
@@ -10,18 +9,20 @@ import '../../../../domain/models/dashboard_equipe_models.dart';
 import '../../../../domain/models/elevage_models.dart';
 import '../../../../domain/models/sante_stocks_models.dart';
 import '../../auth/view_models/auth_view_model.dart';
+import '../../common/laying_curve_card.dart';
 
 /// Page 1 du Propriétaire : Tableau de Bord KPIs, Finances, Courbe de Ponte & Alertes.
-/// Version UI-First avec données de démonstration réalistes (l'intégration API viendra après validation UI).
 class OwnerDashboardTab extends StatefulWidget {
   const OwnerDashboardTab({
     super.key,
     required this.fermeNom,
     required this.onNavigateTab,
+    this.refreshTick = 0,
   });
 
   final String fermeNom;
   final ValueChanged<int> onNavigateTab;
+  final int refreshTick;
 
   @override
   State<OwnerDashboardTab> createState() => _OwnerDashboardTabState();
@@ -32,6 +33,7 @@ class _OwnerDashboardTabState extends State<OwnerDashboardTab> {
   String _selectedLot = 'LOT-2026-01 (ISA Brown)';
   bool _isLoading = false;
   bool _hasLoadedOnce = false;
+  bool _isLoadingCurve = false;
   String? _error;
 
   DashboardResumeModel? _realResume;
@@ -49,6 +51,14 @@ class _OwnerDashboardTabState extends State<OwnerDashboardTab> {
   void initState() {
     super.initState();
     Future.microtask(_loadRealData);
+  }
+
+  @override
+  void didUpdateWidget(covariant OwnerDashboardTab oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.refreshTick != widget.refreshTick) {
+      _loadRealData();
+    }
   }
 
   Future<void> _loadRealData() async {
@@ -80,9 +90,10 @@ class _OwnerDashboardTabState extends State<OwnerDashboardTab> {
       String selectedLotLabel = _selectedLot;
       LotModel? chosen;
       if (lots.isNotEmpty) {
+        final defaultLot = lots.where((l) => l.isEnPonte).firstOrNull ?? lots.first;
         chosen = lots.firstWhere(
           (l) => '${l.codeLot} (${l.soucheNom})' == _selectedLot,
-          orElse: () => lots.first,
+          orElse: () => defaultLot,
         );
         selectedLotLabel = '${chosen.codeLot} (${chosen.soucheNom})';
       }
@@ -99,10 +110,16 @@ class _OwnerDashboardTabState extends State<OwnerDashboardTab> {
 
       // Charge la courbe de ponte sans bloquer l'affichage des KPIs
       if (chosen != null) {
+        if (mounted) setState(() => _isLoadingCurve = true);
         dashRepo.getCourbePonteLot(fermeId, chosen.id).then((courbe) {
           if (!mounted) return;
-          setState(() => _realCourbe = courbe);
-        }).catchError((_) {});
+          setState(() {
+            _realCourbe = courbe;
+            _isLoadingCurve = false;
+          });
+        }).catchError((_) {
+          if (mounted) setState(() => _isLoadingCurve = false);
+        });
       }
     } on ApiFailure catch (e) {
       if (!mounted) return;
@@ -123,10 +140,18 @@ class _OwnerDashboardTabState extends State<OwnerDashboardTab> {
 
     final lot = _realLots.where((l) => '${l.codeLot} (${l.soucheNom})' == val).firstOrNull;
     if (lot == null) return;
+    setState(() => _isLoadingCurve = true);
     try {
       final courbe = await context.read<DashboardRepository>().getCourbePonteLot(fermeId, lot.id);
-      if (mounted) setState(() => _realCourbe = courbe);
-    } catch (_) {}
+      if (mounted) {
+        setState(() {
+          _realCourbe = courbe;
+          _isLoadingCurve = false;
+        });
+      }
+    } catch (_) {
+      if (mounted) setState(() => _isLoadingCurve = false);
+    }
   }
 
   static String _fmtFcfa(double amount, {bool withSign = false}) {
@@ -233,45 +258,45 @@ class _OwnerDashboardTabState extends State<OwnerDashboardTab> {
     };
   }
 
-  List<FlSpot> get _realCurveSpots {
+  List<PointCourbeSemaineModel> get _weeklyCurvePoints {
     if (!context.read<AuthViewModel>().isPreviewMode) {
-      final pts = _realCourbe?.points ?? const [];
-      if (pts.isEmpty) return const [];
-      return pts.map((p) => FlSpot(p.semaineAge.toDouble(), p.tauxPonteReelPct)).toList();
+      return _realCourbe?.points ?? const [];
     }
-    if (_selectedLot.contains('LOT-2026-02')) {
-      return const [
-        FlSpot(20, 46),
-        FlSpot(22, 74),
-        FlSpot(24, 88),
-        FlSpot(26, 92),
-        FlSpot(28, 93.5),
-        FlSpot(30, 91.8),
-      ];
-    }
-    return const [
-      FlSpot(20, 52),
-      FlSpot(22, 78),
-      FlSpot(24, 91),
-      FlSpot(26, 94.2),
-      FlSpot(28, 95.0),
-      FlSpot(30, 93.4),
+    final isLot2 = _selectedLot.contains('LOT-2026-02');
+    final vals = isLot2 ? [46.0, 74.0, 88.0, 92.0, 93.5, 91.8] : [52.0, 78.0, 91.0, 94.2, 95.0, 93.4];
+    final norms = [50.0, 75.0, 90.0, 93.5, 94.5, 94.0];
+    final weeks = [20, 22, 24, 26, 28, 30];
+    return [
+      for (var i = 0; i < weeks.length; i++)
+        PointCourbeSemaineModel(
+          semaineAge: weeks[i],
+          tauxPonteReelPct: vals[i],
+          tauxPonteNormePct: norms[i],
+          ecartPontePct: vals[i] - norms[i],
+          consoReelleG: 114,
+          consoNormeG: 115,
+          totalOeufsSemaine: 9500,
+          totalMortsSemaine: 2,
+        ),
     ];
   }
 
-  List<FlSpot> get _normCurveSpots {
+  List<PointCourbeJourModel> get _dailyCurvePoints {
     if (!context.read<AuthViewModel>().isPreviewMode) {
-      final pts = _realCourbe?.points ?? const [];
-      if (pts.isEmpty) return const [];
-      return pts.map((p) => FlSpot(p.semaineAge.toDouble(), p.tauxPonteNormePct)).toList();
+      return _realCourbe?.pointsJours ?? const [];
     }
-    return const [
-      FlSpot(20, 50),
-      FlSpot(22, 75),
-      FlSpot(24, 90),
-      FlSpot(26, 93.5),
-      FlSpot(28, 94.5),
-      FlSpot(30, 94.0),
+    final isLot2 = _selectedLot.contains('LOT-2026-02');
+    final vals = isLot2 ? [87.2, 88.0, 89.1, 88.5, 90.0, 91.4, 91.8] : [91.5, 92.3, 93.0, 92.8, 94.1, 93.8, 94.4];
+    return [
+      for (var i = 0; i < vals.length; i++)
+        PointCourbeJourModel(
+          dateReleve: '2026-12-${(22 + i).toString().padLeft(2, '0')}',
+          semaineAge: isLot2 ? 24 : 30,
+          tauxPonteReelPct: vals[i],
+          tauxPonteNormePct: isLot2 ? 90.0 : 94.0,
+          totalOeufsJour: 1380,
+          totalMortsJour: 0,
+        ),
     ];
   }
 
@@ -412,14 +437,16 @@ class _OwnerDashboardTabState extends State<OwnerDashboardTab> {
           ),
           const SizedBox(height: 18),
 
-          // 4. Graphique Courbe de Ponte Réelle vs Norme de la Souche
-          if (lotLabels.isNotEmpty && _realCurveSpots.isNotEmpty)
-            _LayingCurveCard(
+          // 4. Graphique Courbe de Ponte Réelle vs Norme (Jour / Semaine + Sélecteur toujours visible)
+          if (lotLabels.isNotEmpty)
+            LayingCurveCard(
               selectedLot: lotLabels.contains(_selectedLot) ? _selectedLot : lotLabels.first,
               lots: lotLabels,
-              realSpots: _realCurveSpots,
-              normSpots: _normCurveSpots,
+              weeklyPoints: _weeklyCurvePoints,
+              dailyPoints: _dailyCurvePoints,
               onLotChanged: _onSelectLot,
+              isLoading: _isLoadingCurve,
+              periodIndex: _selectedPeriodIndex,
             )
           else
             Card(
@@ -431,7 +458,7 @@ class _OwnerDashboardTabState extends State<OwnerDashboardTab> {
                     const SizedBox(width: 12),
                     Expanded(
                       child: Text(
-                        'La courbe de ponte apparaîtra dès que des ramassages seront enregistrés sur un lot actif.',
+                        'Créez un lot actif et enregistrez un ramassage pour voir la courbe de ponte.',
                         style: TextStyle(fontSize: 13, color: Colors.grey.shade700),
                       ),
                     ),
@@ -915,201 +942,6 @@ class _KpiTile extends StatelessWidget {
           ),
         ),
       ),
-    );
-  }
-}
-
-class _LayingCurveCard extends StatelessWidget {
-  const _LayingCurveCard({
-    required this.selectedLot,
-    required this.lots,
-    required this.realSpots,
-    required this.normSpots,
-    required this.onLotChanged,
-  });
-
-  final String selectedLot;
-  final List<String> lots;
-  final List<FlSpot> realSpots;
-  final List<FlSpot> normSpots;
-  final ValueChanged<String?> onLotChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    return Card(
-      margin: EdgeInsets.zero,
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                const Expanded(
-                  child: Text(
-                    'Courbe de ponte vs Norme',
-                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
-                  ),
-                ),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
-                  decoration: BoxDecoration(
-                    color: AppTheme.surfaceTint,
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: DropdownButtonHideUnderline(
-                    child: DropdownButton<String>(
-                      value: selectedLot,
-                      isDense: true,
-                      style: const TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                        color: AppTheme.primaryGreen,
-                      ),
-                      items: [
-                        for (final l in lots)
-                          DropdownMenuItem(value: l, child: Text(l.split(' ').first)),
-                      ],
-                      onChanged: onLotChanged,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            const Row(
-              children: [
-                _LegendDot(color: AppTheme.primaryGreen, label: 'Ponte réelle (%)'),
-                SizedBox(width: 16),
-                _LegendDot(color: Color(0xFFF59E0B), label: 'Norme souche (%)'),
-              ],
-            ),
-            const SizedBox(height: 16),
-            SizedBox(
-              height: 190,
-              child: Builder(
-                builder: (context) {
-                  final allSpots = [...realSpots, ...normSpots];
-                  double minX = allSpots.isEmpty
-                      ? 18
-                      : allSpots.map((s) => s.x).reduce((a, b) => a < b ? a : b);
-                  double maxX = allSpots.isEmpty
-                      ? 30
-                      : allSpots.map((s) => s.x).reduce((a, b) => a > b ? a : b);
-                  if (maxX <= minX) {
-                    minX = (minX - 1).clamp(0, double.infinity);
-                    maxX = maxX + 1;
-                  }
-                  final span = (maxX - minX).clamp(1, 100);
-                  final xInterval = span <= 5 ? 1.0 : (span / 5).ceilToDouble();
-
-                  return LineChart(
-                    LineChartData(
-                      minX: minX,
-                      maxX: maxX,
-                      minY: 0,
-                      maxY: 100,
-                      gridData: FlGridData(
-                        show: true,
-                        drawVerticalLine: false,
-                        horizontalInterval: 20,
-                        getDrawingHorizontalLine: (_) => FlLine(
-                          color: Colors.grey.shade200,
-                          strokeWidth: 1,
-                        ),
-                      ),
-                      borderData: FlBorderData(show: false),
-                      titlesData: FlTitlesData(
-                        topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-                        rightTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-                        bottomTitles: AxisTitles(
-                          sideTitles: SideTitles(
-                            showTitles: true,
-                            interval: xInterval,
-                            getTitlesWidget: (val, _) => Padding(
-                              padding: const EdgeInsets.only(top: 6),
-                              child: Text(
-                                'S${val.toInt()}',
-                                style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
-                              ),
-                            ),
-                          ),
-                        ),
-                        leftTitles: AxisTitles(
-                          sideTitles: SideTitles(
-                            showTitles: true,
-                            interval: 20,
-                            reservedSize: 36,
-                            getTitlesWidget: (val, _) => Text(
-                              '${val.toInt()}%',
-                              style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
-                            ),
-                          ),
-                        ),
-                      ),
-                      lineBarsData: [
-                        // Norme souche (pointillés ambre/or)
-                        if (normSpots.isNotEmpty)
-                          LineChartBarData(
-                            spots: normSpots,
-                            isCurved: normSpots.length > 2,
-                            color: const Color(0xFFF59E0B),
-                            barWidth: 2.5,
-                            dashArray: [6, 4],
-                            dotData: const FlDotData(show: false),
-                          ),
-                        // Courbe réelle (vert forêt + aire dégradée)
-                        if (realSpots.isNotEmpty)
-                          LineChartBarData(
-                            spots: realSpots,
-                            isCurved: realSpots.length > 2,
-                            color: AppTheme.primaryGreen,
-                            barWidth: 3.2,
-                            dotData: const FlDotData(show: true),
-                            belowBarData: BarAreaData(
-                              show: true,
-                              gradient: LinearGradient(
-                                begin: Alignment.topCenter,
-                                end: Alignment.bottomCenter,
-                                colors: [
-                                  AppTheme.primaryGreen.withValues(alpha: 0.24),
-                                  AppTheme.primaryGreen.withValues(alpha: 0.0),
-                                ],
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
-                  );
-                },
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _LegendDot extends StatelessWidget {
-  const _LegendDot({required this.color, required this.label});
-
-  final Color color;
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Container(
-          width: 10,
-          height: 10,
-          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-        ),
-        const SizedBox(width: 6),
-        Text(label, style: TextStyle(fontSize: 12, color: Colors.grey.shade700)),
-      ],
     );
   }
 }

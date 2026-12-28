@@ -100,6 +100,41 @@ class PointCourbeSemaineModel {
   }
 }
 
+class PointCourbeJourModel {
+  const PointCourbeJourModel({
+    required this.dateReleve,
+    required this.semaineAge,
+    required this.tauxPonteReelPct,
+    required this.tauxPonteNormePct,
+    required this.totalOeufsJour,
+    required this.totalMortsJour,
+  });
+
+  final String dateReleve; // YYYY-MM-DD
+  final int semaineAge;
+  final double tauxPonteReelPct;
+  final double tauxPonteNormePct;
+  final int totalOeufsJour;
+  final int totalMortsJour;
+
+  String get shortDateLabel {
+    final parts = dateReleve.split('-');
+    if (parts.length == 3) return '${parts[2]}/${parts[1]}';
+    return dateReleve;
+  }
+
+  factory PointCourbeJourModel.fromJson(Map<String, dynamic> json) {
+    return PointCourbeJourModel(
+      dateReleve: json['dateReleve']?.toString() ?? '',
+      semaineAge: (json['semaineAge'] as num?)?.toInt() ?? 0,
+      tauxPonteReelPct: (json['tauxPonteReelPct'] as num?)?.toDouble() ?? 0.0,
+      tauxPonteNormePct: (json['tauxPonteNormePct'] as num?)?.toDouble() ?? 0.0,
+      totalOeufsJour: (json['totalOeufsJour'] as num?)?.toInt() ?? 0,
+      totalMortsJour: (json['totalMortsJour'] as num?)?.toInt() ?? 0,
+    );
+  }
+}
+
 class CourbePonteLotModel {
   const CourbePonteLotModel({
     required this.lotId,
@@ -111,6 +146,7 @@ class CourbePonteLotModel {
     required this.mortaliteCumuleePct,
     required this.totalOeufsProduits,
     required this.points,
+    this.pointsJours = const [],
   });
 
   final int lotId;
@@ -122,11 +158,16 @@ class CourbePonteLotModel {
   final double mortaliteCumuleePct;
   final int totalOeufsProduits;
   final List<PointCourbeSemaineModel> points;
+  final List<PointCourbeJourModel> pointsJours;
 
   factory CourbePonteLotModel.fromJson(Map<String, dynamic> json) {
     final pts = (json['points'] as List<dynamic>? ?? const [])
         .whereType<Map<String, dynamic>>()
         .map(PointCourbeSemaineModel.fromJson)
+        .toList();
+    final ptsJours = (json['pointsJours'] as List<dynamic>? ?? const [])
+        .whereType<Map<String, dynamic>>()
+        .map(PointCourbeJourModel.fromJson)
         .toList();
     return CourbePonteLotModel(
       lotId: (json['lotId'] as num?)?.toInt() ?? 0,
@@ -138,6 +179,7 @@ class CourbePonteLotModel {
       mortaliteCumuleePct: (json['mortaliteCumuleePct'] as num?)?.toDouble() ?? 0.0,
       totalOeufsProduits: (json['totalOeufsProduits'] as num?)?.toInt() ?? 0,
       points: pts,
+      pointsJours: ptsJours,
     );
   }
 }

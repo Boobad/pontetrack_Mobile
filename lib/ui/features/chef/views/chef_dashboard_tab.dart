@@ -1,4 +1,3 @@
-import 'package:fl_chart/fl_chart.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import '../../../../core/theme/app_theme.dart';
@@ -11,20 +10,23 @@ import '../../../../domain/models/dashboard_equipe_models.dart';
 import '../../../../domain/models/elevage_models.dart';
 import '../../../../domain/models/sante_stocks_models.dart';
 import '../../auth/view_models/auth_view_model.dart';
+import '../../common/laying_curve_card.dart';
 
 /// Page 1 du Chef d'Élevage : Tableau de Bord Technique & Sanitaire.
 /// Strictement zootechnique (zéro donnée financière/commerciale) : taux de ponte,
-/// indice de consommation, mortalité, suivi des passages agents, courbe vs norme souche
+/// indice de consommation, mortalité, suivi des passages agents, courbe vs norme
 /// et alertes sanitaires/stocks prioritaires.
 class ChefDashboardTab extends StatefulWidget {
   const ChefDashboardTab({
     super.key,
     required this.fermeNom,
     required this.onNavigateTab,
+    this.refreshTick = 0,
   });
 
   final String fermeNom;
   final ValueChanged<int> onNavigateTab;
+  final int refreshTick;
 
   @override
   State<ChefDashboardTab> createState() => _ChefDashboardTabState();
@@ -35,6 +37,7 @@ class _ChefDashboardTabState extends State<ChefDashboardTab> {
   String _selectedLot = 'LOT-2026-01 (ISA Brown)';
   bool _isLoading = false;
   bool _hasLoadedOnce = false;
+  bool _isLoadingCurve = false;
   String? _error;
 
   DashboardResumeModel? _realResume;
@@ -55,6 +58,14 @@ class _ChefDashboardTabState extends State<ChefDashboardTab> {
   void initState() {
     super.initState();
     Future.microtask(_loadRealData);
+  }
+
+  @override
+  void didUpdateWidget(covariant ChefDashboardTab oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.refreshTick != widget.refreshTick) {
+      _loadRealData();
+    }
   }
 
   Future<void> _loadRealData() async {
@@ -94,9 +105,10 @@ class _ChefDashboardTabState extends State<ChefDashboardTab> {
       String selectedLotLabel = _selectedLot;
       LotModel? chosen;
       if (lots.isNotEmpty) {
+        final defaultLot = lots.where((l) => l.isEnPonte).firstOrNull ?? lots.first;
         chosen = lots.firstWhere(
           (l) => '${l.codeLot} (${l.soucheNom})' == _selectedLot,
-          orElse: () => lots.first,
+          orElse: () => defaultLot,
         );
         selectedLotLabel = '${chosen.codeLot} (${chosen.soucheNom})';
       }
@@ -116,10 +128,16 @@ class _ChefDashboardTabState extends State<ChefDashboardTab> {
 
       // Charge la courbe sans bloquer l'affichage des KPIs
       if (chosen != null) {
+        if (mounted) setState(() => _isLoadingCurve = true);
         dashRepo.getCourbePonteLot(fermeId, chosen.id).then((courbe) {
           if (!mounted) return;
-          setState(() => _realCourbe = courbe);
-        }).catchError((_) {});
+          setState(() {
+            _realCourbe = courbe;
+            _isLoadingCurve = false;
+          });
+        }).catchError((_) {
+          if (mounted) setState(() => _isLoadingCurve = false);
+        });
       }
     } on ApiFailure catch (e) {
       if (!mounted) return;
@@ -139,10 +157,18 @@ class _ChefDashboardTabState extends State<ChefDashboardTab> {
     if (fermeId == null) return;
     final lot = _realLots.where((l) => '${l.codeLot} (${l.soucheNom})' == val).firstOrNull;
     if (lot == null) return;
+    setState(() => _isLoadingCurve = true);
     try {
       final courbe = await context.read<DashboardRepository>().getCourbePonteLot(fermeId, lot.id);
-      if (mounted) setState(() => _realCourbe = courbe);
-    } catch (_) {}
+      if (mounted) {
+        setState(() {
+          _realCourbe = courbe;
+          _isLoadingCurve = false;
+        });
+      }
+    } catch (_) {
+      if (mounted) setState(() => _isLoadingCurve = false);
+    }
   }
 
   List<String> get _lotLabels {
@@ -236,45 +262,45 @@ class _ChefDashboardTabState extends State<ChefDashboardTab> {
     };
   }
 
-  List<FlSpot> get _realCurveSpots {
+  List<PointCourbeSemaineModel> get _weeklyCurvePoints {
     if (!context.read<AuthViewModel>().isPreviewMode) {
-      final pts = _realCourbe?.points ?? const [];
-      if (pts.isEmpty) return const [];
-      return pts.map((p) => FlSpot(p.semaineAge.toDouble(), p.tauxPonteReelPct)).toList();
+      return _realCourbe?.points ?? const [];
     }
-    if (_selectedLot.contains('LOT-2026-02')) {
-      return const [
-        FlSpot(20, 46),
-        FlSpot(22, 74),
-        FlSpot(24, 88),
-        FlSpot(26, 92),
-        FlSpot(28, 93.5),
-        FlSpot(30, 91.8),
-      ];
-    }
-    return const [
-      FlSpot(20, 52),
-      FlSpot(22, 78),
-      FlSpot(24, 91),
-      FlSpot(26, 94.2),
-      FlSpot(28, 95.0),
-      FlSpot(30, 93.4),
+    final isLot2 = _selectedLot.contains('LOT-2026-02');
+    final vals = isLot2 ? [46.0, 74.0, 88.0, 92.0, 93.5, 91.8] : [52.0, 78.0, 91.0, 94.2, 95.0, 93.4];
+    final norms = [50.0, 75.0, 90.0, 93.5, 94.5, 94.0];
+    final weeks = [20, 22, 24, 26, 28, 30];
+    return [
+      for (var i = 0; i < weeks.length; i++)
+        PointCourbeSemaineModel(
+          semaineAge: weeks[i],
+          tauxPonteReelPct: vals[i],
+          tauxPonteNormePct: norms[i],
+          ecartPontePct: vals[i] - norms[i],
+          consoReelleG: 114,
+          consoNormeG: 115,
+          totalOeufsSemaine: 9500,
+          totalMortsSemaine: 2,
+        ),
     ];
   }
 
-  List<FlSpot> get _normCurveSpots {
+  List<PointCourbeJourModel> get _dailyCurvePoints {
     if (!context.read<AuthViewModel>().isPreviewMode) {
-      final pts = _realCourbe?.points ?? const [];
-      if (pts.isEmpty) return const [];
-      return pts.map((p) => FlSpot(p.semaineAge.toDouble(), p.tauxPonteNormePct)).toList();
+      return _realCourbe?.pointsJours ?? const [];
     }
-    return const [
-      FlSpot(20, 50),
-      FlSpot(22, 75),
-      FlSpot(24, 90),
-      FlSpot(26, 93.5),
-      FlSpot(28, 94.5),
-      FlSpot(30, 94.0),
+    final isLot2 = _selectedLot.contains('LOT-2026-02');
+    final vals = isLot2 ? [87.2, 88.0, 89.1, 88.5, 90.0, 91.4, 91.8] : [91.5, 92.3, 93.0, 92.8, 94.1, 93.8, 94.4];
+    return [
+      for (var i = 0; i < vals.length; i++)
+        PointCourbeJourModel(
+          dateReleve: '2026-12-${(22 + i).toString().padLeft(2, '0')}',
+          semaineAge: isLot2 ? 24 : 30,
+          tauxPonteReelPct: vals[i],
+          tauxPonteNormePct: isLot2 ? 90.0 : 94.0,
+          totalOeufsJour: 1380,
+          totalMortsJour: 0,
+        ),
     ];
   }
 
@@ -723,133 +749,16 @@ class _ChefDashboardTabState extends State<ChefDashboardTab> {
 
           const SizedBox(height: 18),
 
-          // 5. Courbe de Ponte Réelle vs Norme Souche
-          if (lotLabels.isNotEmpty && _realCurveSpots.isNotEmpty)
-            Card(
-              margin: EdgeInsets.zero,
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        const Expanded(
-                          child: Text(
-                            'Courbe de ponte vs Norme',
-                            style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800),
-                          ),
-                        ),
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
-                          decoration: BoxDecoration(
-                            color: AppTheme.surfaceTint,
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: DropdownButtonHideUnderline(
-                            child: DropdownButton<String>(
-                              value: lotLabels.contains(_selectedLot) ? _selectedLot : lotLabels.first,
-                              isDense: true,
-                              style: const TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w700,
-                                color: AppTheme.primaryGreen,
-                              ),
-                              items: lotLabels
-                                  .map((l) => DropdownMenuItem(value: l, child: Text(l.split(' ').first)))
-                                  .toList(),
-                              onChanged: _onSelectLot,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      '$_selectedLot • Évolution par semaine',
-                      style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
-                    ),
-                    const SizedBox(height: 16),
-                    SizedBox(
-                      height: 195,
-                      child: LineChart(
-                        LineChartData(
-                          minY: 0,
-                          maxY: 100,
-                          gridData: FlGridData(
-                            show: true,
-                            drawVerticalLine: false,
-                            horizontalInterval: 20,
-                            getDrawingHorizontalLine: (v) => FlLine(
-                              color: Colors.grey.shade200,
-                              strokeWidth: 1,
-                            ),
-                          ),
-                          borderData: FlBorderData(show: false),
-                          titlesData: FlTitlesData(
-                            topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-                            rightTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-                            leftTitles: AxisTitles(
-                              sideTitles: SideTitles(
-                                showTitles: true,
-                                reservedSize: 36,
-                                interval: 20,
-                                getTitlesWidget: (v, _) => Text(
-                                  '${v.toInt()}%',
-                                  style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
-                                ),
-                              ),
-                            ),
-                            bottomTitles: AxisTitles(
-                              sideTitles: SideTitles(
-                                showTitles: true,
-                                interval: 2,
-                                getTitlesWidget: (v, _) => Padding(
-                                  padding: const EdgeInsets.only(top: 6),
-                                  child: Text(
-                                    'S${v.toInt()}',
-                                    style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                          lineBarsData: [
-                            LineChartBarData(
-                              spots: _realCurveSpots,
-                              isCurved: true,
-                              color: AppTheme.primaryGreen,
-                              barWidth: 3,
-                              dotData: const FlDotData(show: true),
-                              belowBarData: BarAreaData(
-                                show: true,
-                                color: AppTheme.primaryGreen.withValues(alpha: 0.12),
-                              ),
-                            ),
-                            LineChartBarData(
-                              spots: _normCurveSpots,
-                              isCurved: true,
-                              color: AppTheme.accentAmber,
-                              barWidth: 2,
-                              dashArray: [6, 4],
-                              dotData: const FlDotData(show: false),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: const [
-                        _LegendDot(color: AppTheme.primaryGreen, label: 'Ponte réelle'),
-                        SizedBox(width: 18),
-                        _LegendDot(color: AppTheme.accentAmber, label: 'Norme souche'),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
+          // 5. Courbe de Ponte Réelle vs Norme (Jour / Semaine + Sélecteur toujours visible)
+          if (lotLabels.isNotEmpty)
+            LayingCurveCard(
+              selectedLot: lotLabels.contains(_selectedLot) ? _selectedLot : lotLabels.first,
+              lots: lotLabels,
+              weeklyPoints: _weeklyCurvePoints,
+              dailyPoints: _dailyCurvePoints,
+              onLotChanged: _onSelectLot,
+              isLoading: _isLoadingCurve,
+              periodIndex: _selectedPeriodIndex,
             )
           else
             Card(
@@ -862,7 +771,7 @@ class _ChefDashboardTabState extends State<ChefDashboardTab> {
                     const SizedBox(width: 12),
                     Expanded(
                       child: Text(
-                        'La courbe de ponte s\'affichera dès les premiers ramassages enregistrés.',
+                        'Créez un lot actif et enregistrez un ramassage pour voir la courbe de ponte.',
                         style: TextStyle(fontSize: 13, color: Colors.grey.shade700),
                       ),
                     ),
@@ -1309,32 +1218,6 @@ class _QuickActionBtn extends StatelessWidget {
           ),
         ),
       ),
-    );
-  }
-}
-
-class _LegendDot extends StatelessWidget {
-  const _LegendDot({required this.color, required this.label});
-
-  final Color color;
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Container(
-          width: 10,
-          height: 10,
-          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-        ),
-        const SizedBox(width: 6),
-        Text(
-          label,
-          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Colors.grey.shade700),
-        ),
-      ],
     );
   }
 }
