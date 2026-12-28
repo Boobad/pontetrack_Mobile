@@ -1,6 +1,11 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/success_popup.dart';
+import '../../../../data/repositories/stock_repository.dart';
+import '../../../../data/services/api_client.dart';
+import '../../../../domain/models/sante_stocks_models.dart';
+import '../../auth/view_models/auth_view_model.dart';
 
 /// Page 5 du Chef d'Élevage : Stocks d'Aliments (Prêts + Matières premières + Fabrication de mélanges)
 /// et Stock d'Œufs & Prix de l'alvéole.
@@ -14,12 +19,15 @@ class ChefStocksTab extends StatefulWidget {
 class _ChefStocksTabState extends State<ChefStocksTab> {
   int _subTabIndex = 0; // 0: Aliments, 1: Œufs & Prix
   String _alimentFilter = 'Tous'; // Tous | Aliments prêts | Matières premières
+  bool _isLoading = false;
+  String? _error;
 
-  // Stocks d'aliments prêts & matières premières (démonstration interactive)
+  // Stocks d'aliments prêts & matières premières
   final List<_AlimentStock> _aliments = [
     // Aliments prêts (donnés directement aux poules)
     _AlimentStock(
       id: 'ALIM-01',
+      rawId: 1,
       nom: 'Pondeuse Phase 1',
       estMatierePremiere: false,
       stockKg: 420,
@@ -29,6 +37,7 @@ class _ChefStocksTabState extends State<ChefStocksTab> {
     ),
     _AlimentStock(
       id: 'ALIM-02',
+      rawId: 2,
       nom: 'Pondeuse Phase 2',
       estMatierePremiere: false,
       stockKg: 850,
@@ -38,6 +47,7 @@ class _ChefStocksTabState extends State<ChefStocksTab> {
     ),
     _AlimentStock(
       id: 'ALIM-03',
+      rawId: 3,
       nom: 'Aliment Démarrage',
       estMatierePremiere: false,
       stockKg: 360,
@@ -48,6 +58,7 @@ class _ChefStocksTabState extends State<ChefStocksTab> {
     // Matières premières (pour fabriquer les mélanges sur place)
     _AlimentStock(
       id: 'MP-01',
+      rawId: 4,
       nom: 'Maïs grain',
       estMatierePremiere: true,
       stockKg: 2500, // 50 sacs
@@ -57,6 +68,7 @@ class _ChefStocksTabState extends State<ChefStocksTab> {
     ),
     _AlimentStock(
       id: 'MP-02',
+      rawId: 5,
       nom: 'Tourteau de soja',
       estMatierePremiere: true,
       stockKg: 900, // 18 sacs
@@ -66,6 +78,7 @@ class _ChefStocksTabState extends State<ChefStocksTab> {
     ),
     _AlimentStock(
       id: 'MP-03',
+      rawId: 6,
       nom: 'Poisson séché (Farine)',
       estMatierePremiere: true,
       stockKg: 600, // 12 sacs
@@ -75,6 +88,7 @@ class _ChefStocksTabState extends State<ChefStocksTab> {
     ),
     _AlimentStock(
       id: 'MP-04',
+      rawId: 7,
       nom: 'Coquilles & Prémix',
       estMatierePremiere: true,
       stockKg: 300, // 6 sacs
@@ -110,10 +124,104 @@ class _ChefStocksTabState extends State<ChefStocksTab> {
 
   // Stock d'œufs & prix officiel de l'alvéole (30 œufs)
   int _oeufsCommercialisables = 4440; // 148 alvéoles
-  final int _oeufsPetits = 112;
-  final int _oeufsSales = 48;
+  int _oeufsPetits = 112;
+  int _oeufsSales = 48;
   int _oeufsCassesMois = 86;
   int _prixAlveole = 2500;
+
+  @override
+  void initState() {
+    super.initState();
+    Future.microtask(_loadRealData);
+  }
+
+  Future<void> _loadRealData() async {
+    final authVm = context.read<AuthViewModel>();
+    if (authVm.isPreviewMode) return;
+    final fermeId = authVm.activeFerme?.id;
+    if (fermeId == null) return;
+
+    setState(() {
+      _isLoading = true;
+      _error = null;
+    });
+
+    try {
+      final repo = context.read<StockRepository>();
+      final results = await Future.wait<dynamic>([
+        repo.listStocksAliments(fermeId),
+        repo.listStocksOeufs(fermeId),
+      ]);
+
+      final aliments = results[0] as List<StockAlimentModel>;
+      final oeufs = results[1] as List<StockOeufModel>;
+
+      // Récupérer quelques mouvements récents sur les 3 premiers stocks d'aliments
+      final allMoves = <MouvementAlimentModel>[];
+      for (final a in aliments.take(4)) {
+        try {
+          final mv = await repo.listMouvementsAliment(fermeId, a.id);
+          allMoves.addAll(mv);
+        } catch (_) {}
+      }
+      allMoves.sort((a, b) => (b.dateMouvement ?? '').compareTo(a.dateMouvement ?? ''));
+
+      final comm = oeufs.where((e) => e.categorie == 'COMMERCIALISABLE').firstOrNull;
+      final petits = oeufs.where((e) => e.categorie == 'PETIT_HORS_CALIBRE').firstOrNull;
+      final sales = oeufs.where((e) => e.categorie == 'SALE').firstOrNull;
+      final casses = oeufs.where((e) => e.categorie == 'FELE_CASSE').firstOrNull;
+
+      if (!mounted) return;
+      setState(() {
+        _aliments
+          ..clear()
+          ..addAll(
+            aliments.map(
+              (a) => _AlimentStock(
+                id: 'ALIM-${a.id}',
+                rawId: a.id,
+                nom: a.typeAliment,
+                estMatierePremiere: a.estMatierePremiere,
+                stockKg: a.quantiteActuelleKg,
+                seuilAlerteKg: a.seuilCritiqueKg,
+                consoJourKg: 0,
+                dernierFournisseur: a.estMatierePremiere ? 'Matière première' : 'Stock ferme',
+              ),
+            ),
+          );
+
+        _mouvements
+          ..clear()
+          ..addAll(
+            allMoves.take(12).map((m) {
+              final sign = m.isEntree ? '+' : '-';
+              return _StockMouvement(
+                libelle: (m.motif != null && m.motif!.isNotEmpty) ? m.motif! : m.type.replaceAll('_', ' '),
+                detail: m.typeAliment,
+                deltaLabel: '$sign${m.quantiteKg.abs().toStringAsFixed(0)} kg',
+                dateLabel: formatInstantShortFr(m.dateMouvement),
+                isEntree: m.isEntree,
+              );
+            }),
+          );
+
+        _oeufsCommercialisables = comm?.quantiteUnites ?? 0;
+        _oeufsPetits = petits?.quantiteUnites ?? 0;
+        _oeufsSales = sales?.quantiteUnites ?? 0;
+        _oeufsCassesMois = casses?.quantiteUnites ?? 0;
+        if (comm != null && comm.prixAlveole30 > 0) {
+          _prixAlveole = comm.prixAlveole30.round();
+        }
+        _isLoading = false;
+      });
+    } on ApiFailure catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _isLoading = false;
+        _error = e.message;
+      });
+    }
+  }
 
   List<_AlimentStock> get _alimentsPrets =>
       _aliments.where((a) => !a.estMatierePremiere).toList();
@@ -544,67 +652,117 @@ class _ChefStocksTabState extends State<ChefStocksTab> {
                       child: FilledButton.icon(
                         onPressed: (totalMelangeKg <= 0 || hasStockError || !targetValid)
                             ? null
-                            : () {
-                                final resumeParts = <String>[];
+                            : () async {
+                                final authVm = context.read<AuthViewModel>();
                                 late String targetNom;
 
-                                setState(() {
-                                  // 1. Déduire chaque matière première du stock
-                                  for (final mp in mps) {
-                                    final used = selectedKg[mp.id] ?? 0;
-                                    if (used > 0) {
-                                      final mpIdx = _aliments.indexWhere((a) => a.id == mp.id);
-                                      if (mpIdx != -1) {
-                                        _aliments[mpIdx] = _aliments[mpIdx].copyWith(
-                                          stockKg: (_aliments[mpIdx].stockKg - used).clamp(0, 9999999),
-                                        );
+                                if (authVm.isPreviewMode) {
+                                  final resumeParts = <String>[];
+                                  setState(() {
+                                    for (final mp in mps) {
+                                      final used = selectedKg[mp.id] ?? 0;
+                                      if (used > 0) {
+                                        final mpIdx = _aliments.indexWhere((a) => a.id == mp.id);
+                                        if (mpIdx != -1) {
+                                          _aliments[mpIdx] = _aliments[mpIdx].copyWith(
+                                            stockKg: (_aliments[mpIdx].stockKg - used).clamp(0, 9999999),
+                                          );
+                                        }
+                                        resumeParts.add('${mp.nom} -${used.toStringAsFixed(0)} kg');
                                       }
-                                      resumeParts.add('${mp.nom} -${used.toStringAsFixed(0)} kg');
                                     }
-                                  }
-                                  for (final extra in extraIngredients) {
-                                    resumeParts.add('${extra.nom} (${extra.kg.toStringAsFixed(0)} kg)');
-                                  }
+                                    for (final extra in extraIngredients) {
+                                      resumeParts.add('${extra.nom} (${extra.kg.toStringAsFixed(0)} kg)');
+                                    }
 
-                                  // 2. Créditer l'aliment existant OU créer le nouvel aliment
-                                  if (useNewTargetName) {
-                                    targetNom = newTargetNameCtrl.text.trim();
-                                    _aliments.insert(
-                                      0,
-                                      _AlimentStock(
-                                        id: 'ALIM-${_aliments.length + 1}',
-                                        nom: targetNom,
-                                        estMatierePremiere: false,
-                                        stockKg: totalMelangeKg,
-                                        seuilAlerteKg: 300,
-                                        consoJourKg: 100,
+                                    if (useNewTargetName) {
+                                      targetNom = newTargetNameCtrl.text.trim();
+                                      _aliments.insert(
+                                        0,
+                                        _AlimentStock(
+                                          id: 'ALIM-${_aliments.length + 1}',
+                                          rawId: _aliments.length + 10,
+                                          nom: targetNom,
+                                          estMatierePremiere: false,
+                                          stockKg: totalMelangeKg,
+                                          seuilAlerteKg: 300,
+                                          consoJourKg: 100,
+                                          dernierFournisseur: 'Mélange maison',
+                                        ),
+                                      );
+                                    } else {
+                                      final targetIdx =
+                                          _aliments.indexWhere((a) => a.id == targetAlimentId);
+                                      targetNom = _aliments[targetIdx].nom;
+                                      _aliments[targetIdx] = _aliments[targetIdx].copyWith(
+                                        stockKg: _aliments[targetIdx].stockKg + totalMelangeKg,
                                         dernierFournisseur: 'Mélange maison',
+                                      );
+                                    }
+
+                                    _mouvements.insert(
+                                      0,
+                                      _StockMouvement(
+                                        libelle: 'Mélange fabriqué : $targetNom',
+                                        detail: resumeParts.join(', '),
+                                        deltaLabel: '+${totalMelangeKg.toStringAsFixed(0)} kg',
+                                        dateLabel: 'À l\'instant',
+                                        isEntree: true,
                                       ),
                                     );
+                                  });
+                                  Navigator.pop(ctx);
+                                } else {
+                                  final fermeId = authVm.activeFerme?.id;
+                                  if (fermeId == null) return;
+                                  final stockItems = <MelangeIngredientStock>[
+                                    for (final mp in mps)
+                                      if ((selectedKg[mp.id] ?? 0) > 0)
+                                        MelangeIngredientStock(
+                                          alimentId: mp.rawId,
+                                          quantiteKg: selectedKg[mp.id]!,
+                                        ),
+                                  ];
+                                  final extraItems = extraIngredients
+                                      .map((e) => MelangeIngredientExtra(nom: e.nom, quantiteKg: e.kg))
+                                      .toList();
+
+                                  int? targetRawId;
+                                  if (!useNewTargetName && targetAlimentId != null) {
+                                    final targetObj =
+                                        prets.where((a) => a.id == targetAlimentId).firstOrNull;
+                                    targetRawId = targetObj?.rawId;
+                                    targetNom = targetObj?.nom ?? 'Mélange maison';
                                   } else {
-                                    final targetIdx =
-                                        _aliments.indexWhere((a) => a.id == targetAlimentId);
-                                    targetNom = _aliments[targetIdx].nom;
-                                    _aliments[targetIdx] = _aliments[targetIdx].copyWith(
-                                      stockKg: _aliments[targetIdx].stockKg + totalMelangeKg,
-                                      dernierFournisseur: 'Mélange maison',
-                                    );
+                                    targetNom = newTargetNameCtrl.text.trim();
                                   }
 
-                                  // 3. Tracer dans l'historique des mouvements
-                                  _mouvements.insert(
-                                    0,
-                                    _StockMouvement(
-                                      libelle: 'Mélange fabriqué : $targetNom',
-                                      detail: resumeParts.join(', '),
-                                      deltaLabel: '+${totalMelangeKg.toStringAsFixed(0)} kg',
-                                      dateLabel: 'À l\'instant',
-                                      isEntree: true,
-                                    ),
-                                  );
-                                });
+                                  try {
+                                    await context.read<StockRepository>().fabriquerMelange(
+                                          fermeId,
+                                          targetAlimentId: useNewTargetName ? null : targetRawId,
+                                          nouveauNomAliment: useNewTargetName ? targetNom : null,
+                                          seuilCritiqueKg: 300,
+                                          ingredientsStock: stockItems,
+                                          ingredientsSupplementaires: extraItems,
+                                        );
+                                    if (!ctx.mounted) return;
+                                    Navigator.pop(ctx);
+                                    await _loadRealData();
+                                  } on ApiFailure catch (e) {
+                                    if (!mounted) return;
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(
+                                        content: Text(e.message),
+                                        backgroundColor: AppTheme.dangerRed,
+                                        behavior: SnackBarBehavior.floating,
+                                      ),
+                                    );
+                                    return;
+                                  }
+                                }
 
-                                Navigator.pop(ctx);
+                                if (!mounted) return;
                                 showSuccessPopup(
                                   context,
                                   title: 'Mélange fabriqué !',
@@ -692,32 +850,61 @@ class _ChefStocksTabState extends State<ChefStocksTab> {
               SizedBox(
                 width: double.infinity,
                 child: FilledButton.icon(
-                  onPressed: () {
-                    final qte = double.tryParse(qteCtrl.text.trim()) ?? 0;
+                  onPressed: () async {
+                    final qte = double.tryParse(qteCtrl.text.trim().replaceAll(',', '.')) ?? 0;
                     if (qte <= 0) return;
                     final fourn = fournCtrl.text.trim().isEmpty
                         ? aliment.dernierFournisseur
                         : fournCtrl.text.trim();
-                    setState(() {
-                      final idx = _aliments.indexWhere((a) => a.id == aliment.id);
-                      if (idx != -1) {
-                        _aliments[idx] = _aliments[idx].copyWith(
-                          stockKg: _aliments[idx].stockKg + qte,
-                          dernierFournisseur: fourn,
+                    final authVm = context.read<AuthViewModel>();
+                    if (authVm.isPreviewMode) {
+                      setState(() {
+                        final idx = _aliments.indexWhere((a) => a.id == aliment.id);
+                        if (idx != -1) {
+                          _aliments[idx] = _aliments[idx].copyWith(
+                            stockKg: _aliments[idx].stockKg + qte,
+                            dernierFournisseur: fourn,
+                          );
+                        }
+                        _mouvements.insert(
+                          0,
+                          _StockMouvement(
+                            libelle: 'Achat ${aliment.nom}',
+                            detail: '${aliment.estMatierePremiere ? "Matière première" : "Aliment prêt"} • $fourn',
+                            deltaLabel: '+${qte.toStringAsFixed(0)} kg',
+                            dateLabel: 'À l\'instant',
+                            isEntree: true,
+                          ),
                         );
+                      });
+                      Navigator.pop(ctx);
+                    } else {
+                      final fermeId = authVm.activeFerme?.id;
+                      if (fermeId == null) return;
+                      try {
+                        await context.read<StockRepository>().entreeStockAliment(
+                              fermeId,
+                              aliment.rawId,
+                              quantiteKg: qte,
+                              motif: 'Approvisionnement • $fourn',
+                              enregistrerCharge: true,
+                            );
+                        if (!ctx.mounted) return;
+                        Navigator.pop(ctx);
+                        await _loadRealData();
+                      } on ApiFailure catch (e) {
+                        if (!mounted) return;
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(e.message),
+                            backgroundColor: AppTheme.dangerRed,
+                            behavior: SnackBarBehavior.floating,
+                          ),
+                        );
+                        return;
                       }
-                      _mouvements.insert(
-                        0,
-                        _StockMouvement(
-                          libelle: 'Achat ${aliment.nom}',
-                          detail: '${aliment.estMatierePremiere ? "Matière première" : "Aliment prêt"} • $fourn',
-                          deltaLabel: '+${qte.toStringAsFixed(0)} kg',
-                          dateLabel: 'À l\'instant',
-                          isEntree: true,
-                        ),
-                      );
-                    });
-                    Navigator.pop(ctx);
+                    }
+                    if (!mounted) return;
                     showSuccessPopup(
                       context,
                       title: 'Stock ajouté !',
@@ -832,31 +1019,59 @@ class _ChefStocksTabState extends State<ChefStocksTab> {
                 SizedBox(
                   width: double.infinity,
                   child: FilledButton(
-                    onPressed: () {
-                      final qte = double.tryParse(qteCtrl.text.trim()) ?? 0;
+                    onPressed: () async {
+                      final qte = double.tryParse(qteCtrl.text.trim().replaceAll(',', '.')) ?? 0;
                       final motif = motifCtrl.text.trim();
                       if (qte <= 0 || motif.isEmpty) return;
 
-                      setState(() {
-                        final idx = _aliments.indexWhere((a) => a.id == aliment.id);
-                        if (idx != -1) {
-                          final nextKg = isRetrait
-                              ? (_aliments[idx].stockKg - qte).clamp(0.0, 999999.0)
-                              : _aliments[idx].stockKg + qte;
-                          _aliments[idx] = _aliments[idx].copyWith(stockKg: nextKg);
+                      final authVm = context.read<AuthViewModel>();
+                      if (authVm.isPreviewMode) {
+                        setState(() {
+                          final idx = _aliments.indexWhere((a) => a.id == aliment.id);
+                          if (idx != -1) {
+                            final nextKg = isRetrait
+                                ? (_aliments[idx].stockKg - qte).clamp(0.0, 999999.0)
+                                : _aliments[idx].stockKg + qte;
+                            _aliments[idx] = _aliments[idx].copyWith(stockKg: nextKg);
+                          }
+                          _mouvements.insert(
+                            0,
+                            _StockMouvement(
+                              libelle: 'Correction : $motif',
+                              detail: aliment.nom,
+                              deltaLabel: '${isRetrait ? "-" : "+"}${qte.toStringAsFixed(0)} kg',
+                              dateLabel: 'À l\'instant',
+                              isEntree: !isRetrait,
+                            ),
+                          );
+                        });
+                        Navigator.pop(ctx);
+                      } else {
+                        final fermeId = authVm.activeFerme?.id;
+                        if (fermeId == null) return;
+                        try {
+                          await context.read<StockRepository>().ajusterStockAliment(
+                                fermeId,
+                                aliment.rawId,
+                                variationKg: isRetrait ? -qte : qte,
+                                motif: motif,
+                              );
+                          if (!ctx.mounted) return;
+                          Navigator.pop(ctx);
+                          await _loadRealData();
+                        } on ApiFailure catch (e) {
+                          if (!mounted) return;
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(e.message),
+                              backgroundColor: AppTheme.dangerRed,
+                              behavior: SnackBarBehavior.floating,
+                            ),
+                          );
+                          return;
                         }
-                        _mouvements.insert(
-                          0,
-                          _StockMouvement(
-                            libelle: 'Correction : $motif',
-                            detail: aliment.nom,
-                            deltaLabel: '${isRetrait ? "-" : "+"}${qte.toStringAsFixed(0)} kg',
-                            dateLabel: 'À l\'instant',
-                            isEntree: !isRetrait,
-                          ),
-                        );
-                      });
-                      Navigator.pop(ctx);
+                      }
+                      if (!mounted) return;
                       showSuccessPopup(
                         context,
                         title: 'Stock corrigé !',
@@ -997,26 +1212,56 @@ class _ChefStocksTabState extends State<ChefStocksTab> {
                 SizedBox(
                   width: double.infinity,
                   child: FilledButton.icon(
-                    onPressed: () {
+                    onPressed: () async {
                       final nom = nomCtrl.text.trim();
                       if (nom.isEmpty) return;
-                      final stock = double.tryParse(stockCtrl.text.trim()) ?? 0;
-                      final seuil = double.tryParse(seuilCtrl.text.trim()) ?? 200;
+                      final stock = double.tryParse(stockCtrl.text.trim().replaceAll(',', '.')) ?? 0;
+                      final seuil = double.tryParse(seuilCtrl.text.trim().replaceAll(',', '.')) ?? 200;
 
-                      setState(() {
-                        _aliments.add(
-                          _AlimentStock(
-                            id: '${estMatierePremiere ? "MP" : "ALIM"}-${_aliments.length + 1}',
-                            nom: nom,
-                            estMatierePremiere: estMatierePremiere,
-                            stockKg: stock,
-                            seuilAlerteKg: seuil,
-                            consoJourKg: estMatierePremiere ? 0 : 60,
-                            dernierFournisseur: 'À préciser',
-                          ),
-                        );
-                      });
-                      Navigator.pop(ctx);
+                      final authVm = context.read<AuthViewModel>();
+                      if (authVm.isPreviewMode) {
+                        setState(() {
+                          _aliments.add(
+                            _AlimentStock(
+                              id: '${estMatierePremiere ? "MP" : "ALIM"}-${_aliments.length + 1}',
+                              rawId: _aliments.length + 10,
+                              nom: nom,
+                              estMatierePremiere: estMatierePremiere,
+                              stockKg: stock,
+                              seuilAlerteKg: seuil,
+                              consoJourKg: estMatierePremiere ? 0 : 60,
+                              dernierFournisseur: 'À préciser',
+                            ),
+                          );
+                        });
+                        Navigator.pop(ctx);
+                      } else {
+                        final fermeId = authVm.activeFerme?.id;
+                        if (fermeId == null) return;
+                        try {
+                          await context.read<StockRepository>().createStockAliment(
+                                fermeId,
+                                typeAliment: nom,
+                                quantiteInitialeKg: stock,
+                                seuilCritiqueKg: seuil,
+                                estMatierePremiere: estMatierePremiere,
+                              );
+                          if (!ctx.mounted) return;
+                          Navigator.pop(ctx);
+                          await _loadRealData();
+                        } on ApiFailure catch (e) {
+                          if (!mounted) return;
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(e.message),
+                              backgroundColor: AppTheme.dangerRed,
+                              behavior: SnackBarBehavior.floating,
+                            ),
+                          );
+                          return;
+                        }
+                      }
+                      if (!mounted) return;
                       showSuccessPopup(
                         context,
                         title: estMatierePremiere ? 'Ingrédient ajouté !' : 'Aliment ajouté !',
@@ -1092,12 +1337,39 @@ class _ChefStocksTabState extends State<ChefStocksTab> {
               SizedBox(
                 width: double.infinity,
                 child: FilledButton.icon(
-                  onPressed: () {
+                  onPressed: () async {
                     final a = int.tryParse(alvCtrl.text.trim()) ?? _prixAlveole;
                     if (a <= 0) return;
 
-                    setState(() => _prixAlveole = a);
-                    Navigator.pop(ctx);
+                    final authVm = context.read<AuthViewModel>();
+                    if (authVm.isPreviewMode) {
+                      setState(() => _prixAlveole = a);
+                      Navigator.pop(ctx);
+                    } else {
+                      final fermeId = authVm.activeFerme?.id;
+                      if (fermeId == null) return;
+                      try {
+                        await context.read<StockRepository>().updatePrixOeuf(
+                              fermeId,
+                              'COMMERCIALISABLE',
+                              prixAlveole30: a.toDouble(),
+                            );
+                        if (!ctx.mounted) return;
+                        Navigator.pop(ctx);
+                        await _loadRealData();
+                      } on ApiFailure catch (e) {
+                        if (!mounted) return;
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(e.message),
+                            backgroundColor: AppTheme.dangerRed,
+                            behavior: SnackBarBehavior.floating,
+                          ),
+                        );
+                        return;
+                      }
+                    }
+                    if (!mounted) return;
                     showSuccessPopup(
                       context,
                       title: 'Prix mis à jour !',
@@ -1200,16 +1472,44 @@ class _ChefStocksTabState extends State<ChefStocksTab> {
                   width: double.infinity,
                   child: FilledButton.icon(
                     style: FilledButton.styleFrom(backgroundColor: AppTheme.dangerRed),
-                    onPressed: () {
+                    onPressed: () async {
                       final nb = int.tryParse(nbCtrl.text.trim()) ?? 0;
                       if (nb <= 0) return;
 
-                      setState(() {
-                        _oeufsCommercialisables =
-                            (_oeufsCommercialisables - nb).clamp(0, 9999999);
-                        _oeufsCassesMois += nb;
-                      });
-                      Navigator.pop(ctx);
+                      final authVm = context.read<AuthViewModel>();
+                      if (authVm.isPreviewMode) {
+                        setState(() {
+                          _oeufsCommercialisables =
+                              (_oeufsCommercialisables - nb).clamp(0, 9999999);
+                          _oeufsCassesMois += nb;
+                        });
+                        Navigator.pop(ctx);
+                      } else {
+                        final fermeId = authVm.activeFerme?.id;
+                        if (fermeId == null) return;
+                        try {
+                          await context.read<StockRepository>().ajusterCasseOeufs(
+                                fermeId,
+                                'COMMERCIALISABLE',
+                                variationUnites: -nb,
+                                motif: selectedMotif,
+                              );
+                          if (!ctx.mounted) return;
+                          Navigator.pop(ctx);
+                          await _loadRealData();
+                        } on ApiFailure catch (e) {
+                          if (!mounted) return;
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(e.message),
+                              backgroundColor: AppTheme.dangerRed,
+                              behavior: SnackBarBehavior.floating,
+                            ),
+                          );
+                          return;
+                        }
+                      }
+                      if (!mounted) return;
                       showSuccessPopup(
                         context,
                         title: 'Casse enregistrée',
@@ -1266,8 +1566,27 @@ class _ChefStocksTabState extends State<ChefStocksTab> {
           ),
         ),
         const Divider(height: 1),
+        if (_error != null)
+          Container(
+            width: double.infinity,
+            color: Colors.red.shade50,
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            child: Row(
+              children: [
+                const Icon(Icons.error_outline_rounded, color: AppTheme.dangerRed, size: 18),
+                const SizedBox(width: 8),
+                Expanded(child: Text(_error!, style: const TextStyle(fontSize: 12.5))),
+                TextButton(onPressed: _loadRealData, child: const Text('Réessayer')),
+              ],
+            ),
+          ),
         Expanded(
-          child: _subTabIndex == 0 ? _buildAlimentsView() : _buildOeufsTarifsView(),
+          child: _isLoading
+              ? const Center(child: CircularProgressIndicator())
+              : RefreshIndicator(
+                  onRefresh: _loadRealData,
+                  child: _subTabIndex == 0 ? _buildAlimentsView() : _buildOeufsTarifsView(),
+                ),
         ),
       ],
     );
@@ -2004,6 +2323,7 @@ class _TarifRowCard extends StatelessWidget {
 class _AlimentStock {
   const _AlimentStock({
     required this.id,
+    required this.rawId,
     required this.nom,
     required this.estMatierePremiere,
     required this.stockKg,
@@ -2013,6 +2333,7 @@ class _AlimentStock {
   });
 
   final String id;
+  final int rawId;
   final String nom;
   final bool estMatierePremiere;
   final double stockKg;
@@ -2025,6 +2346,7 @@ class _AlimentStock {
   _AlimentStock copyWith({double? stockKg, String? dernierFournisseur}) {
     return _AlimentStock(
       id: id,
+      rawId: rawId,
       nom: nom,
       estMatierePremiere: estMatierePremiere,
       stockKg: stockKg ?? this.stockKg,

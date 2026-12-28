@@ -1,5 +1,10 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../data/repositories/stock_repository.dart';
+import '../../../../data/services/api_client.dart';
+import '../../../../domain/models/sante_stocks_models.dart';
+import '../../auth/view_models/auth_view_model.dart';
 
 /// Page 4 du Commercial : Stock d'Œufs & Prix de vente (100 % en Alvéoles de 30 œufs).
 /// Lecture seule pour le Commercial : affiche les alvéoles disponibles, un calculateur
@@ -17,35 +22,39 @@ class CommercialStockOeufsTab extends StatefulWidget {
 }
 
 class _CommercialStockOeufsTabState extends State<CommercialStockOeufsTab> {
-  static const int _alveolesDispo = 148; // 148 alvéoles (4 440 œufs)
-  static const int _prixAlveole = 2500;
+  bool _isLoading = false;
+  String? _error;
+
+  int _alveolesDispo = 148; // 148 alvéoles (4 440 œufs)
+  int _resteUnites = 0;
+  int _prixAlveole = 2500;
 
   // Calculateur rapide de prix
   int _simAlveoles = 10;
 
-  static const List<_EggStockMove> _mouvementsJour = [
-    _EggStockMove(
+  final List<_EggStockMove> _mouvementsJour = [
+    const _EggStockMove(
       titre: 'Vente FAC-2026-0145 (Supermarché Étoile)',
       detail: 'Sortie vente',
       deltaLabel: '-60 alv.',
       heure: '14:20',
       isEntree: false,
     ),
-    _EggStockMove(
+    const _EggStockMove(
       titre: 'Ramassage Poulailler Nord A (Midi)',
       detail: 'Entrée récolte',
       deltaLabel: '+18 alv.',
       heure: '13:12',
       isEntree: true,
     ),
-    _EggStockMove(
+    const _EggStockMove(
       titre: 'Vente FAC-2026-0144 (Boulangerie Le Soleil)',
       detail: 'Sortie vente',
       deltaLabel: '-28 alv.',
       heure: '10:45',
       isEntree: false,
     ),
-    _EggStockMove(
+    const _EggStockMove(
       titre: 'Ramassages du matin (Nord A & Est B)',
       detail: 'Entrée récolte',
       deltaLabel: '+44 alv.',
@@ -53,6 +62,79 @@ class _CommercialStockOeufsTabState extends State<CommercialStockOeufsTab> {
       isEntree: true,
     ),
   ];
+
+  @override
+  void initState() {
+    super.initState();
+    Future.microtask(_loadRealData);
+  }
+
+  Future<void> _loadRealData() async {
+    final authVm = context.read<AuthViewModel>();
+    if (authVm.isPreviewMode) return;
+    final fermeId = authVm.activeFerme?.id;
+    if (fermeId == null) return;
+
+    setState(() {
+      _isLoading = true;
+      _error = null;
+    });
+
+    try {
+      final repo = context.read<StockRepository>();
+      final results = await Future.wait<dynamic>([
+        repo.listStocksOeufs(fermeId),
+        repo.listMouvementsOeuf(fermeId, 'COMMERCIALISABLE').catchError((_) => <MouvementOeufModel>[]),
+      ]);
+
+      final stocks = results[0] as List<StockOeufModel>;
+      final mouvements = results[1] as List<MouvementOeufModel>;
+
+      final comm = stocks.where((s) => s.categorie == 'COMMERCIALISABLE').firstOrNull;
+
+      if (!mounted) return;
+      setState(() {
+        if (comm != null) {
+          _alveolesDispo = comm.equivalentAlveoles30;
+          _resteUnites = comm.resteUnites;
+          _prixAlveole = comm.prixAlveole30.round();
+        } else {
+          _alveolesDispo = 0;
+          _resteUnites = 0;
+        }
+        _mouvementsJour
+          ..clear()
+          ..addAll(
+            mouvements.take(15).map((m) {
+              final alv = (m.quantiteUnites.abs() / 30).toStringAsFixed(m.quantiteUnites % 30 == 0 ? 0 : 1);
+              final sign = m.isEntree ? '+' : '-';
+              final labelType = switch (m.type) {
+                'ENTREE_RECOLTE' => 'Entrée ramassage',
+                'SORTIE_VENTE' => 'Sortie vente',
+                'ANNULATION_VENTE' => 'Retour annulation',
+                _ => 'Ajustement / casse',
+              };
+              return _EggStockMove(
+                titre: (m.motif != null && m.motif!.isNotEmpty) ? m.motif! : labelType,
+                detail: m.auteurNom != null && m.auteurNom!.isNotEmpty
+                    ? '$labelType • ${m.auteurNom}'
+                    : labelType,
+                deltaLabel: '$sign$alv alv.',
+                heure: formatInstantShortFr(m.dateMouvement),
+                isEntree: m.isEntree,
+              );
+            }),
+          );
+        _isLoading = false;
+      });
+    } on ApiFailure catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _isLoading = false;
+        _error = e.message;
+      });
+    }
+  }
 
   static String _formatFcfa(int amount) {
     final str = amount.abs().toString();
@@ -69,24 +151,31 @@ class _CommercialStockOeufsTabState extends State<CommercialStockOeufsTab> {
 
   @override
   Widget build(BuildContext context) {
+    if (_isLoading) {
+      return const Center(child: CircularProgressIndicator());
+    }
+
     final simMontant = _simAlveoles * _prixAlveole;
     final stockSuffisant = _simAlveoles <= _alveolesDispo;
+    final totalOeufs = _alveolesDispo * 30 + _resteUnites;
 
     return RefreshIndicator(
       color: AppTheme.primaryGreen,
-      onRefresh: () async {
-        await Future<void>.delayed(const Duration(milliseconds: 450));
-        if (!context.mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Stock d\'alvéoles actualisé (aperçu UI).'),
-            duration: Duration(seconds: 2),
-          ),
-        );
-      },
+      onRefresh: _loadRealData,
       child: ListView(
         padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
         children: [
+          if (_error != null) ...[
+            Card(
+              color: Colors.red.shade50,
+              child: ListTile(
+                leading: const Icon(Icons.error_outline_rounded, color: AppTheme.dangerRed),
+                title: Text(_error!, style: const TextStyle(fontSize: 13)),
+                trailing: TextButton(onPressed: _loadRealData, child: const Text('Réessayer')),
+              ),
+            ),
+            const SizedBox(height: 12),
+          ],
           // 1. Carte Héro Stock d'alvéoles disponibles
           Container(
             padding: const EdgeInsets.all(20),
@@ -134,12 +223,12 @@ class _CommercialStockOeufsTabState extends State<CommercialStockOeufsTab> {
                   ],
                 ),
                 const SizedBox(height: 6),
-                const Text(
+                Text(
                   '$_alveolesDispo alvéoles',
-                  style: TextStyle(color: Colors.white, fontSize: 34, fontWeight: FontWeight.w900),
+                  style: const TextStyle(color: Colors.white, fontSize: 34, fontWeight: FontWeight.w900),
                 ),
                 Text(
-                  'Soit ${_alveolesDispo * 30} œufs  •  Valeur ${_formatFcfa(_alveolesDispo * _prixAlveole)}',
+                  'Soit $totalOeufs œufs  •  Valeur ${_formatFcfa(_alveolesDispo * _prixAlveole)}',
                   style: const TextStyle(color: Colors.white70, fontSize: 13),
                 ),
                 const SizedBox(height: 16),
@@ -346,9 +435,19 @@ class _CommercialStockOeufsTabState extends State<CommercialStockOeufsTab> {
 
           Card(
             margin: EdgeInsets.zero,
-            child: Column(
-              children: [
-                for (var i = 0; i < _mouvementsJour.length; i++) ...[
+            child: _mouvementsJour.isEmpty
+                ? const Padding(
+                    padding: EdgeInsets.all(20),
+                    child: Center(
+                      child: Text(
+                        'Aucun mouvement d\'œufs enregistré pour le moment.',
+                        style: TextStyle(fontSize: 13, color: Colors.black54),
+                      ),
+                    ),
+                  )
+                : Column(
+                    children: [
+                      for (var i = 0; i < _mouvementsJour.length; i++) ...[
                   ListTile(
                     dense: true,
                     leading: CircleAvatar(

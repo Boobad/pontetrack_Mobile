@@ -1,6 +1,13 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/success_popup.dart';
+import '../../../../data/repositories/elevage_repository.dart';
+import '../../../../data/repositories/sante_repository.dart';
+import '../../../../data/services/api_client.dart';
+import '../../../../domain/models/elevage_models.dart';
+import '../../../../domain/models/sante_stocks_models.dart';
+import '../../auth/view_models/auth_view_model.dart';
 
 /// Page 4 du Chef d'Élevage : Santé, Calendrier Prophylaxie & Alertes Sanitaires.
 /// Permet de planifier/exécuter/annuler les actes vétérinaires (vaccins, vitamines,
@@ -16,16 +23,15 @@ class _ChefSanteTabState extends State<ChefSanteTab> {
   int _subTabIndex = 0; // 0: Prophylaxie, 1: Alertes & Incidents
   String _acteFilter = 'Tous'; // Tous | À faire | Réalisés | Annulés
   bool _onlyUnreadAlerts = false;
+  bool _isLoading = false;
+  String? _error;
 
-  static const _lotsList = [
-    'LOT-2026-01 (BAT-A)',
-    'LOT-2026-02 (BAT-B)',
-    'LOT-2026-03 (BAT-C)',
-  ];
+  List<LotModel> _activeLots = const [];
+
   static const _typesActes = [
     'VACCIN',
-    'VITAMINES',
-    'DEPARASITAGE',
+    'ANTI_STRESS',
+    'VERMIFUGE',
     'TRAITEMENT',
   ];
   static const _voiesAdmin = [
@@ -39,6 +45,7 @@ class _ChefSanteTabState extends State<ChefSanteTab> {
   final List<_ProphylaxieActe> _actes = [
     _ProphylaxieActe(
       id: 'PRO-01',
+      rawId: 1,
       lotCode: 'LOT-2026-01',
       batiment: 'BAT-A • Nord A',
       type: 'VACCIN',
@@ -52,9 +59,10 @@ class _ChefSanteTabState extends State<ChefSanteTab> {
     ),
     _ProphylaxieActe(
       id: 'PRO-02',
+      rawId: 2,
       lotCode: 'LOT-2026-02',
       batiment: 'BAT-B • Est B',
-      type: 'VITAMINES',
+      type: 'ANTI_STRESS',
       produit: 'Complexe Vitamines AD3E + C',
       voie: 'Eau de boisson',
       dosage: '1 ml / 2 L pendant 3 jours',
@@ -65,9 +73,10 @@ class _ChefSanteTabState extends State<ChefSanteTab> {
     ),
     _ProphylaxieActe(
       id: 'PRO-03',
+      rawId: 3,
       lotCode: 'LOT-2026-03',
       batiment: 'BAT-C • Poussinière',
-      type: 'DEPARASITAGE',
+      type: 'VERMIFUGE',
       produit: 'Lévamisole 20 %',
       voie: 'Eau de boisson',
       dosage: '1 g / 10 kg poids vif',
@@ -78,6 +87,7 @@ class _ChefSanteTabState extends State<ChefSanteTab> {
     ),
     _ProphylaxieActe(
       id: 'PRO-04',
+      rawId: 4,
       lotCode: 'LOT-2026-01',
       batiment: 'BAT-A • Nord A',
       type: 'VACCIN',
@@ -93,6 +103,7 @@ class _ChefSanteTabState extends State<ChefSanteTab> {
     ),
     _ProphylaxieActe(
       id: 'PRO-05',
+      rawId: 5,
       lotCode: 'LOT-2026-02',
       batiment: 'BAT-B • Est B',
       type: 'TRAITEMENT',
@@ -109,6 +120,7 @@ class _ChefSanteTabState extends State<ChefSanteTab> {
   final List<_SanteAlerte> _alertes = [
     _SanteAlerte(
       id: 'AL-01',
+      rawId: 1,
       titre: 'Rappel Jour J : Vaccin Newcastle',
       message: 'LOT-2026-01 (BAT-A) doit recevoir le rappel LaSota aujourd\'hui.',
       categorie: 'RAPPEL',
@@ -118,6 +130,7 @@ class _ChefSanteTabState extends State<ChefSanteTab> {
     ),
     _SanteAlerte(
       id: 'AL-02',
+      rawId: 2,
       titre: 'Incident Agent : Coup de chaleur BAT-C',
       message: 'Moussa Traoré signale 35°C en Poussinière C entre 12h et 14h.',
       categorie: 'INCIDENT',
@@ -127,6 +140,7 @@ class _ChefSanteTabState extends State<ChefSanteTab> {
     ),
     _SanteAlerte(
       id: 'AL-03',
+      rawId: 3,
       titre: 'Rappel J-2 : Vitamines AD3E + C',
       message: 'Préparer le complexe vitaminé pour LOT-2026-02 (BAT-B) le 29/12.',
       categorie: 'RAPPEL',
@@ -136,6 +150,7 @@ class _ChefSanteTabState extends State<ChefSanteTab> {
     ),
     _SanteAlerte(
       id: 'AL-04',
+      rawId: 4,
       titre: 'Hausse légère des œufs fêlés (BAT-B)',
       message: '6 œufs fêlés relevés ce matin. Vérifier la litière des pondoirs et l\'apport calcium.',
       categorie: 'QUALITE',
@@ -145,6 +160,130 @@ class _ChefSanteTabState extends State<ChefSanteTab> {
       actionCorrective: 'Coquilles d\'huîtres ajoutées à la ration du soir.',
     ),
   ];
+
+  @override
+  void initState() {
+    super.initState();
+    Future.microtask(_loadRealData);
+  }
+
+  Future<void> _loadRealData() async {
+    final authVm = context.read<AuthViewModel>();
+    if (authVm.isPreviewMode) return;
+    final fermeId = authVm.activeFerme?.id;
+    if (fermeId == null) return;
+
+    setState(() {
+      _isLoading = true;
+      _error = null;
+    });
+
+    try {
+      final santeRepo = context.read<SanteRepository>();
+      final elevageRepo = context.read<ElevageRepository>();
+      final results = await Future.wait<dynamic>([
+        santeRepo.listInterventions(fermeId),
+        santeRepo.listAlertes(fermeId),
+        elevageRepo.listLots(fermeId, actifsSeulement: true),
+      ]);
+
+      final interventions = results[0] as List<ProphylaxieModel>;
+      final alertes = results[1] as List<AlerteModel>;
+      final lots = results[2] as List<LotModel>;
+      final lotById = {for (final l in lots) l.id: l};
+      final today = DateTime.now();
+
+      final mappedActes = interventions.map((i) {
+        final lot = lotById[i.lotId];
+        final uiStatut = switch (i.statut) {
+          'EXECUTE' => 'REALISE',
+          'ANNULE' => 'ANNULE',
+          _ => 'PLANIFIE',
+        };
+        String badge;
+        if (uiStatut == 'REALISE') {
+          badge = 'FAIT';
+        } else if (uiStatut == 'ANNULE') {
+          badge = 'ANNULÉ';
+        } else if (i.statut == 'RAPPEL_JJ_ENVOYE') {
+          badge = 'JOUR J';
+        } else if (i.statut == 'RAPPEL_J2_ENVOYE') {
+          badge = 'J-2';
+        } else {
+          final parsed = DateTime.tryParse(i.datePrevue);
+          if (parsed != null) {
+            final diff = parsed.difference(DateTime(today.year, today.month, today.day)).inDays;
+            if (diff <= 0) {
+              badge = 'JOUR J';
+            } else if (diff <= 2) {
+              badge = 'J-2';
+            } else {
+              badge = 'À VENIR';
+            }
+          } else {
+            badge = 'À VENIR';
+          }
+        }
+        return _ProphylaxieActe(
+          id: 'PRO-${i.id}',
+          rawId: i.id,
+          lotCode: i.codeLot,
+          batiment: lot != null ? '${lot.batimentCode} • ${lot.batimentNom}' : i.codeLot,
+          type: i.type,
+          produit: i.produit,
+          voie: 'Protocole ferme',
+          dosage: (i.dosage != null && i.dosage!.isNotEmpty) ? i.dosage! : 'Selon protocole',
+          datePrevue: formatIsoDateFr(i.datePrevue),
+          echeanceBadge: badge,
+          statut: uiStatut,
+          operateur: i.intervenant,
+          dateRealisation: i.dateExecution != null ? formatIsoDateFr(i.dateExecution!) : null,
+          notes: i.notes,
+        );
+      }).toList();
+
+      final mappedAlertes = alertes.map((a) {
+        final sev = switch (a.severite) {
+          'CRITICAL' => 'CRITIQUE',
+          'INFO' => 'INFO',
+          _ => 'AVERTISSEMENT',
+        };
+        final cat = switch (a.type) {
+          'RAPPEL_VACCIN' => 'RAPPEL',
+          'MORTALITE_ANORMALE' || 'SURPEUPLEMENT_LOT' => 'INCIDENT',
+          _ => 'QUALITE',
+        };
+        return _SanteAlerte(
+          id: 'AL-${a.id}',
+          rawId: a.id,
+          titre: a.titre,
+          message: a.message,
+          categorie: cat,
+          severite: sev,
+          dateLabel: formatInstantShortFr(a.dateCreation),
+          traitee: a.lue,
+        );
+      }).toList();
+
+      if (!mounted) return;
+      setState(() {
+        _activeLots = lots;
+        _actes
+          ..clear()
+          ..addAll(mappedActes);
+        _alertes
+          ..clear()
+          ..addAll(mappedAlertes);
+        _isLoading = false;
+      });
+    } on ApiFailure catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _isLoading = false;
+        _error = e.message;
+      });
+    }
+  }
 
   List<_ProphylaxieActe> get _filteredActes {
     return switch (_acteFilter) {
@@ -165,8 +304,8 @@ class _ChefSanteTabState extends State<ChefSanteTab> {
   static Color _typeColor(String type) {
     return switch (type) {
       'VACCIN' => AppTheme.dangerRed,
-      'VITAMINES' => AppTheme.accentAmber,
-      'DEPARASITAGE' => AppTheme.infoBlue,
+      'ANTI_STRESS' => AppTheme.accentAmber,
+      'VERMIFUGE' => AppTheme.infoBlue,
       'TRAITEMENT' => Colors.purple,
       _ => AppTheme.primaryGreen,
     };
@@ -175,8 +314,8 @@ class _ChefSanteTabState extends State<ChefSanteTab> {
   static IconData _typeIcon(String type) {
     return switch (type) {
       'VACCIN' => Icons.vaccines_rounded,
-      'VITAMINES' => Icons.bolt_rounded,
-      'DEPARASITAGE' => Icons.medication_liquid_rounded,
+      'ANTI_STRESS' => Icons.bolt_rounded,
+      'VERMIFUGE' => Icons.medication_liquid_rounded,
       'TRAITEMENT' => Icons.medical_services_outlined,
       _ => Icons.healing_rounded,
     };
@@ -185,8 +324,8 @@ class _ChefSanteTabState extends State<ChefSanteTab> {
   static String _typeLabel(String type) {
     return switch (type) {
       'VACCIN' => 'Vaccin',
-      'VITAMINES' => 'Vitamines',
-      'DEPARASITAGE' => 'Déparasitage',
+      'ANTI_STRESS' => 'Vitamines / Anti-stress',
+      'VERMIFUGE' => 'Déparasitage',
       'TRAITEMENT' => 'Traitement',
       _ => type,
     };
@@ -203,13 +342,63 @@ class _ChefSanteTabState extends State<ChefSanteTab> {
   }
 
   void _openPlanifierModal() {
-    String selectedLot = _lotsList.first;
+    final authVm = context.read<AuthViewModel>();
+    const previewLots = [
+      LotModel(
+        id: 1,
+        fermeId: 1,
+        batimentId: 1,
+        batimentCode: 'BAT-A',
+        batimentNom: 'Nord A',
+        soucheId: 1,
+        soucheNom: 'ISA Brown',
+        codeLot: 'LOT-2026-01',
+        dateArrivee: '2026-06-01',
+        effectifInitial: 1500,
+        effectifPresent: 1480,
+        ageInitialSemaines: 18,
+        ageActuelSemaines: 30,
+        phase: 'PIC_PONTE',
+      ),
+      LotModel(
+        id: 2,
+        fermeId: 1,
+        batimentId: 2,
+        batimentCode: 'BAT-B',
+        batimentNom: 'Est B',
+        soucheId: 2,
+        soucheNom: 'Lohmann Brown',
+        codeLot: 'LOT-2026-02',
+        dateArrivee: '2026-07-15',
+        effectifInitial: 1500,
+        effectifPresent: 1462,
+        ageInitialSemaines: 18,
+        ageActuelSemaines: 24,
+        phase: 'ENTREE_PONTE',
+      ),
+    ];
+    final availableLots = authVm.isPreviewMode ? previewLots : _activeLots;
+    if (availableLots.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Aucun lot actif disponible pour planifier un soin.'),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      return;
+    }
+
+    LotModel selectedLot = availableLots.first;
     String selectedType = _typesActes.first;
     String selectedVoie = _voiesAdmin.first;
     final produitCtrl = TextEditingController();
     final dosageCtrl = TextEditingController();
-    final dateCtrl = TextEditingController(text: '02/01/2027');
+    final inTwoDays = DateTime.now().add(const Duration(days: 2));
+    final defaultDateFr =
+        '${inTwoDays.day.toString().padLeft(2, '0')}/${inTwoDays.month.toString().padLeft(2, '0')}/${inTwoDays.year}';
+    final dateCtrl = TextEditingController(text: defaultDateFr);
     final notesCtrl = TextEditingController();
+    bool saving = false;
 
     showModalBottomSheet<void>(
       context: context,
@@ -247,23 +436,31 @@ class _ChefSanteTabState extends State<ChefSanteTab> {
                     style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
                   ),
                   const SizedBox(height: 14),
-                  DropdownButtonFormField<String>(
-                    initialValue: selectedLot,
+                  DropdownButtonFormField<int>(
+                    initialValue: selectedLot.id,
                     isExpanded: true,
                     decoration: const InputDecoration(
                       labelText: 'Lot concerné',
                       prefixIcon: Icon(Icons.egg_outlined),
                     ),
-                    items: _lotsList
+                    items: availableLots
                         .map(
                           (l) => DropdownMenuItem(
-                            value: l,
-                            child: Text(l, overflow: TextOverflow.ellipsis, maxLines: 1),
+                            value: l.id,
+                            child: Text(
+                              '${l.codeLot} (${l.batimentCode})',
+                              overflow: TextOverflow.ellipsis,
+                              maxLines: 1,
+                            ),
                           ),
                         )
                         .toList(),
                     onChanged: (v) {
-                      if (v != null) setModalState(() => selectedLot = v);
+                      if (v != null) {
+                        setModalState(
+                          () => selectedLot = availableLots.firstWhere((l) => l.id == v),
+                        );
+                      }
                     },
                   ),
                   const SizedBox(height: 12),
@@ -353,51 +550,86 @@ class _ChefSanteTabState extends State<ChefSanteTab> {
                   SizedBox(
                     width: double.infinity,
                     child: FilledButton.icon(
-                      onPressed: () {
-                        final produit = produitCtrl.text.trim();
-                        if (produit.isEmpty) return;
-                        final lotCode = selectedLot.split(' ').first;
-                        final bat = selectedLot.contains('BAT-A')
-                            ? 'BAT-A • Nord A'
-                            : selectedLot.contains('BAT-B')
-                                ? 'BAT-B • Est B'
-                                : 'BAT-C • Poussinière';
+                      onPressed: saving
+                          ? null
+                          : () async {
+                              final produit = produitCtrl.text.trim();
+                              if (produit.isEmpty) return;
 
-                        setState(() {
-                          _actes.insert(
-                            0,
-                            _ProphylaxieActe(
-                              id: 'PRO-${_actes.length + 1}',
-                              lotCode: lotCode,
-                              batiment: bat,
-                              type: selectedType,
-                              produit: produit,
-                              voie: selectedVoie,
-                              dosage: dosageCtrl.text.trim().isEmpty
-                                  ? 'Selon protocole'
-                                  : dosageCtrl.text.trim(),
-                              datePrevue: dateCtrl.text.trim().isEmpty
-                                  ? 'À définir'
-                                  : dateCtrl.text.trim(),
-                              echeanceBadge: 'À VENIR',
-                              statut: 'PLANIFIE',
-                              notes: notesCtrl.text.trim().isEmpty ? null : notesCtrl.text.trim(),
-                            ),
-                          );
-                        });
-                        Navigator.pop(ctx);
-                        showSuccessPopup(
-                          context,
-                          title: 'Soin programmé !',
-                          subtitle: '$produit • $lotCode',
-                          highlight: dateCtrl.text.trim().isEmpty ? 'Date à définir' : dateCtrl.text.trim(),
-                          details: 'Rappels automatiques J-2 et Jour J activés.',
-                          icon: Icons.vaccines_rounded,
-                          color: AppTheme.infoBlue,
-                        );
-                      },
+                              final dosageCombined = [
+                                if (dosageCtrl.text.trim().isNotEmpty) dosageCtrl.text.trim(),
+                                selectedVoie,
+                              ].join(' • ');
+
+                              if (authVm.isPreviewMode) {
+                                setState(() {
+                                  _actes.insert(
+                                    0,
+                                    _ProphylaxieActe(
+                                      id: 'PRO-${_actes.length + 1}',
+                                      rawId: _actes.length + 10,
+                                      lotCode: selectedLot.codeLot,
+                                      batiment: '${selectedLot.batimentCode} • ${selectedLot.batimentNom}',
+                                      type: selectedType,
+                                      produit: produit,
+                                      voie: selectedVoie,
+                                      dosage: dosageCtrl.text.trim().isEmpty
+                                          ? 'Selon protocole'
+                                          : dosageCtrl.text.trim(),
+                                      datePrevue: dateCtrl.text.trim().isEmpty
+                                          ? 'À définir'
+                                          : dateCtrl.text.trim(),
+                                      echeanceBadge: 'À VENIR',
+                                      statut: 'PLANIFIE',
+                                      notes: notesCtrl.text.trim().isEmpty ? null : notesCtrl.text.trim(),
+                                    ),
+                                  );
+                                });
+                                Navigator.pop(ctx);
+                              } else {
+                                final fermeId = authVm.activeFerme?.id;
+                                if (fermeId == null) return;
+                                setModalState(() => saving = true);
+                                try {
+                                  await context.read<SanteRepository>().planifier(
+                                        fermeId,
+                                        lotId: selectedLot.id,
+                                        type: selectedType,
+                                        produit: produit,
+                                        dosage: dosageCombined,
+                                        datePrevueIso: normalizeDateToIso(dateCtrl.text),
+                                        notes: notesCtrl.text.trim(),
+                                      );
+                                  if (!ctx.mounted) return;
+                                  Navigator.pop(ctx);
+                                  await _loadRealData();
+                                } on ApiFailure catch (e) {
+                                  if (!ctx.mounted) return;
+                                  setModalState(() => saving = false);
+                                  if (!mounted) return;
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(
+                                      content: Text(e.message),
+                                      backgroundColor: AppTheme.dangerRed,
+                                      behavior: SnackBarBehavior.floating,
+                                    ),
+                                  );
+                                  return;
+                                }
+                              }
+                              if (!mounted) return;
+                              showSuccessPopup(
+                                context,
+                                title: 'Soin programmé !',
+                                subtitle: '$produit • ${selectedLot.codeLot}',
+                                highlight: dateCtrl.text.trim().isEmpty ? 'Date à définir' : dateCtrl.text.trim(),
+                                details: 'Rappels automatiques J-2 et Jour J activés.',
+                                icon: Icons.vaccines_rounded,
+                                color: AppTheme.infoBlue,
+                              );
+                            },
                       icon: const Icon(Icons.event_available_rounded),
-                      label: const Text('Enregistrer au calendrier'),
+                      label: Text(saving ? 'Enregistrement...' : 'Enregistrer au calendrier'),
                     ),
                   ),
                 ],
@@ -410,9 +642,12 @@ class _ChefSanteTabState extends State<ChefSanteTab> {
   }
 
   void _openExecuteModal(_ProphylaxieActe acte) {
-    final operateurCtrl = TextEditingController(text: 'Jean Kouassi (Chef d\'Élevage)');
+    final operateurCtrl = TextEditingController(
+      text: context.read<AuthViewModel>().user?.nomComplet ?? 'Chef d\'Élevage',
+    );
     final lotVaccinCtrl = TextEditingController();
     final obsCtrl = TextEditingController();
+    bool saving = false;
 
     showModalBottomSheet<void>(
       context: context,
@@ -420,106 +655,142 @@ class _ChefSanteTabState extends State<ChefSanteTab> {
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
-      builder: (ctx) => SafeArea(
-        child: Padding(
-          padding: EdgeInsets.fromLTRB(
-            20,
-            14,
-            20,
-            MediaQuery.of(ctx).viewInsets.bottom + 24,
-          ),
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Center(
-                  child: Container(
-                    width: 42,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: Colors.grey.shade300,
-                      borderRadius: BorderRadius.circular(10),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setModalState) => SafeArea(
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(
+              20,
+              14,
+              20,
+              MediaQuery.of(ctx).viewInsets.bottom + 24,
+            ),
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Center(
+                    child: Container(
+                      width: 42,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: Colors.grey.shade300,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
                     ),
                   ),
-                ),
-                const SizedBox(height: 14),
-                Text(
-                  'Valider la réalisation',
-                  style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  '${acte.produit} • ${acte.lotCode} (${acte.batiment})',
-                  style: TextStyle(fontSize: 13, color: Colors.grey.shade700),
-                ),
-                const SizedBox(height: 14),
-                TextField(
-                  controller: operateurCtrl,
-                  decoration: const InputDecoration(
-                    labelText: 'Exécuté par (vétérinaire / technicien)',
-                    prefixIcon: Icon(Icons.person_outline_rounded),
+                  const SizedBox(height: 14),
+                  const Text(
+                    'Valider la réalisation',
+                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
                   ),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: lotVaccinCtrl,
-                  decoration: const InputDecoration(
-                    labelText: 'N° de lot flacon / fabricant (optionnel)',
-                    hintText: 'Ex : LOT-VAC-2026-99',
-                    prefixIcon: Icon(Icons.qr_code_2_rounded),
+                  const SizedBox(height: 4),
+                  Text(
+                    '${acte.produit} • ${acte.lotCode} (${acte.batiment})',
+                    style: TextStyle(fontSize: 13, color: Colors.grey.shade700),
                   ),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: obsCtrl,
-                  maxLines: 2,
-                  decoration: const InputDecoration(
-                    labelText: 'Observation post-soin',
-                    hintText: 'Ex : Consommation d\'eau complète en 1h30',
-                    prefixIcon: Icon(Icons.notes_rounded),
+                  const SizedBox(height: 14),
+                  TextField(
+                    controller: operateurCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'Exécuté par (vétérinaire / technicien)',
+                      prefixIcon: Icon(Icons.person_outline_rounded),
+                    ),
                   ),
-                ),
-                const SizedBox(height: 16),
-                SizedBox(
-                  width: double.infinity,
-                  child: FilledButton.icon(
-                    onPressed: () {
-                      final now = TimeOfDay.now();
-                      final hh = now.hour.toString().padLeft(2, '0');
-                      final mm = now.minute.toString().padLeft(2, '0');
-                      final extraNote = [
-                        if (lotVaccinCtrl.text.trim().isNotEmpty)
-                          'Flacon #${lotVaccinCtrl.text.trim()}',
-                        if (obsCtrl.text.trim().isNotEmpty) obsCtrl.text.trim(),
-                      ].join(' — ');
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: lotVaccinCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'N° de lot flacon / fabricant (optionnel)',
+                      hintText: 'Ex : LOT-VAC-2026-99',
+                      prefixIcon: Icon(Icons.qr_code_2_rounded),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: obsCtrl,
+                    maxLines: 2,
+                    decoration: const InputDecoration(
+                      labelText: 'Observation post-soin',
+                      hintText: 'Ex : Consommation d\'eau complète en 1h30',
+                      prefixIcon: Icon(Icons.notes_rounded),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton.icon(
+                      onPressed: saving
+                          ? null
+                          : () async {
+                              final extraNote = [
+                                if (lotVaccinCtrl.text.trim().isNotEmpty)
+                                  'Flacon #${lotVaccinCtrl.text.trim()}',
+                                if (obsCtrl.text.trim().isNotEmpty) obsCtrl.text.trim(),
+                              ].join(' — ');
 
-                      setState(() {
-                        final idx = _actes.indexWhere((a) => a.id == acte.id);
-                        if (idx != -1) {
-                          _actes[idx] = _actes[idx].copyWith(
-                            statut: 'REALISE',
-                            echeanceBadge: 'FAIT',
-                            operateur: operateurCtrl.text.trim(),
-                            dateRealisation: 'Aujourd\'hui à $hh:$mm',
-                            notes: extraNote.isNotEmpty ? extraNote : _actes[idx].notes,
-                          );
-                        }
-                      });
-                      Navigator.pop(ctx);
-                      showSuccessPopup(
-                        context,
-                        title: 'Soin effectué !',
-                        subtitle: '${acte.produit} • ${acte.lotCode}',
-                        highlight: 'Marqué comme fait ✓',
-                        icon: Icons.vaccines_rounded,
-                      );
-                    },
-                    icon: const Icon(Icons.check_circle_outline_rounded),
-                    label: const Text('Confirmer la réalisation'),
+                              final authVm = context.read<AuthViewModel>();
+                              if (authVm.isPreviewMode) {
+                                final now = TimeOfDay.now();
+                                final hh = now.hour.toString().padLeft(2, '0');
+                                final mm = now.minute.toString().padLeft(2, '0');
+                                setState(() {
+                                  final idx = _actes.indexWhere((a) => a.id == acte.id);
+                                  if (idx != -1) {
+                                    _actes[idx] = _actes[idx].copyWith(
+                                      statut: 'REALISE',
+                                      echeanceBadge: 'FAIT',
+                                      operateur: operateurCtrl.text.trim(),
+                                      dateRealisation: 'Aujourd\'hui à $hh:$mm',
+                                      notes: extraNote.isNotEmpty ? extraNote : _actes[idx].notes,
+                                    );
+                                  }
+                                });
+                                Navigator.pop(ctx);
+                              } else {
+                                final fermeId = authVm.activeFerme?.id;
+                                if (fermeId == null) return;
+                                setModalState(() => saving = true);
+                                try {
+                                  await context.read<SanteRepository>().executer(
+                                        fermeId,
+                                        acte.rawId,
+                                        dateExecutionIso: todayIsoDate(),
+                                        intervenant: operateurCtrl.text.trim(),
+                                        notes: extraNote.isNotEmpty ? extraNote : null,
+                                      );
+                                  if (!ctx.mounted) return;
+                                  Navigator.pop(ctx);
+                                  await _loadRealData();
+                                } on ApiFailure catch (e) {
+                                  if (!ctx.mounted) return;
+                                  setModalState(() => saving = false);
+                                  if (!mounted) return;
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(
+                                      content: Text(e.message),
+                                      backgroundColor: AppTheme.dangerRed,
+                                      behavior: SnackBarBehavior.floating,
+                                    ),
+                                  );
+                                  return;
+                                }
+                              }
+                              if (!mounted) return;
+                              showSuccessPopup(
+                                context,
+                                title: 'Soin effectué !',
+                                subtitle: '${acte.produit} • ${acte.lotCode}',
+                                highlight: 'Marqué comme fait ✓',
+                                icon: Icons.vaccines_rounded,
+                              );
+                            },
+                      icon: const Icon(Icons.check_circle_outline_rounded),
+                      label: Text(saving ? 'Validation...' : 'Confirmer la réalisation'),
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
@@ -560,18 +831,39 @@ class _ChefSanteTabState extends State<ChefSanteTab> {
     );
 
     if (confirmed == true && mounted) {
-      setState(() {
-        final idx = _actes.indexWhere((a) => a.id == acte.id);
-        if (idx != -1) {
-          _actes[idx] = _actes[idx].copyWith(
-            statut: 'ANNULE',
-            echeanceBadge: 'ANNULÉ',
-            notes: motifCtrl.text.trim().isEmpty
-                ? 'Acte annulé par le Chef d\'Élevage.'
-                : 'Annulé : ${motifCtrl.text.trim()}',
+      final authVm = context.read<AuthViewModel>();
+      if (authVm.isPreviewMode) {
+        setState(() {
+          final idx = _actes.indexWhere((a) => a.id == acte.id);
+          if (idx != -1) {
+            _actes[idx] = _actes[idx].copyWith(
+              statut: 'ANNULE',
+              echeanceBadge: 'ANNULÉ',
+              notes: motifCtrl.text.trim().isEmpty
+                  ? 'Acte annulé par le Chef d\'Élevage.'
+                  : 'Annulé : ${motifCtrl.text.trim()}',
+            );
+          }
+        });
+      } else {
+        final fermeId = authVm.activeFerme?.id;
+        if (fermeId == null) return;
+        try {
+          await context.read<SanteRepository>().annuler(fermeId, acte.rawId);
+          await _loadRealData();
+        } on ApiFailure catch (e) {
+          if (!mounted) return;
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(e.message),
+              backgroundColor: AppTheme.dangerRed,
+              behavior: SnackBarBehavior.floating,
+            ),
           );
+          return;
         }
-      });
+      }
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text('${acte.produit} annulé.'),
@@ -634,19 +926,42 @@ class _ChefSanteTabState extends State<ChefSanteTab> {
               SizedBox(
                 width: double.infinity,
                 child: FilledButton.icon(
-                  onPressed: () {
-                    setState(() {
-                      final idx = _alertes.indexWhere((a) => a.id == alerte.id);
-                      if (idx != -1) {
-                        _alertes[idx] = _alertes[idx].copyWith(
-                          traitee: true,
-                          actionCorrective: actionCtrl.text.trim().isEmpty
-                              ? 'Pris en compte par le Chef d\'Élevage.'
-                              : actionCtrl.text.trim(),
+                  onPressed: () async {
+                    final authVm = context.read<AuthViewModel>();
+                    if (authVm.isPreviewMode) {
+                      setState(() {
+                        final idx = _alertes.indexWhere((a) => a.id == alerte.id);
+                        if (idx != -1) {
+                          _alertes[idx] = _alertes[idx].copyWith(
+                            traitee: true,
+                            actionCorrective: actionCtrl.text.trim().isEmpty
+                                ? 'Pris en compte par le Chef d\'Élevage.'
+                                : actionCtrl.text.trim(),
+                          );
+                        }
+                      });
+                      Navigator.pop(ctx);
+                    } else {
+                      final fermeId = authVm.activeFerme?.id;
+                      if (fermeId == null) return;
+                      try {
+                        await context.read<SanteRepository>().marquerAlerteLue(fermeId, alerte.rawId);
+                        if (!ctx.mounted) return;
+                        Navigator.pop(ctx);
+                        await _loadRealData();
+                      } on ApiFailure catch (e) {
+                        if (!mounted) return;
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(e.message),
+                            backgroundColor: AppTheme.dangerRed,
+                            behavior: SnackBarBehavior.floating,
+                          ),
                         );
+                        return;
                       }
-                    });
-                    Navigator.pop(ctx);
+                    }
+                    if (!mounted) return;
                     showSuccessPopup(
                       context,
                       title: 'Alerte traitée !',
@@ -666,17 +981,44 @@ class _ChefSanteTabState extends State<ChefSanteTab> {
     );
   }
 
-  void _triggerRappelsCheck() {
-    final imminents = _actes
-        .where((a) => a.statut == 'PLANIFIE' && (a.echeanceBadge == 'JOUR J' || a.echeanceBadge == 'J-2'))
-        .length;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('Vérification rappels effectuée : $imminents soin(s) imminent(s) (Jour J / J-2).'),
-        backgroundColor: AppTheme.primaryGreen,
-        behavior: SnackBarBehavior.floating,
-      ),
-    );
+  Future<void> _triggerRappelsCheck() async {
+    final authVm = context.read<AuthViewModel>();
+    if (authVm.isPreviewMode) {
+      final imminents = _actes
+          .where((a) => a.statut == 'PLANIFIE' && (a.echeanceBadge == 'JOUR J' || a.echeanceBadge == 'J-2'))
+          .length;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Vérification rappels effectuée : $imminents soin(s) imminent(s) (Jour J / J-2).'),
+          backgroundColor: AppTheme.primaryGreen,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      return;
+    }
+    final fermeId = authVm.activeFerme?.id;
+    if (fermeId == null) return;
+    try {
+      final nb = await context.read<SanteRepository>().verifierRappels(fermeId);
+      await _loadRealData();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('$nb nouveau(x) rappel(s) sanitaire(s) généré(s).'),
+          backgroundColor: AppTheme.primaryGreen,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    } on ApiFailure catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(e.message),
+          backgroundColor: AppTheme.dangerRed,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    }
   }
 
   @override
@@ -714,8 +1056,27 @@ class _ChefSanteTabState extends State<ChefSanteTab> {
           ),
         ),
         const Divider(height: 1),
+        if (_error != null)
+          Container(
+            width: double.infinity,
+            color: Colors.red.shade50,
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            child: Row(
+              children: [
+                const Icon(Icons.error_outline_rounded, color: AppTheme.dangerRed, size: 18),
+                const SizedBox(width: 8),
+                Expanded(child: Text(_error!, style: const TextStyle(fontSize: 12.5))),
+                TextButton(onPressed: _loadRealData, child: const Text('Réessayer')),
+              ],
+            ),
+          ),
         Expanded(
-          child: _subTabIndex == 0 ? _buildProphylaxieView() : _buildAlertesView(),
+          child: _isLoading
+              ? const Center(child: CircularProgressIndicator())
+              : RefreshIndicator(
+                  onRefresh: _loadRealData,
+                  child: _subTabIndex == 0 ? _buildProphylaxieView() : _buildAlertesView(),
+                ),
         ),
       ],
     );
@@ -1342,6 +1703,7 @@ class _InfoPill extends StatelessWidget {
 class _ProphylaxieActe {
   const _ProphylaxieActe({
     required this.id,
+    required this.rawId,
     required this.lotCode,
     required this.batiment,
     required this.type,
@@ -1357,6 +1719,7 @@ class _ProphylaxieActe {
   });
 
   final String id;
+  final int rawId;
   final String lotCode;
   final String batiment;
   final String type;
@@ -1379,6 +1742,7 @@ class _ProphylaxieActe {
   }) {
     return _ProphylaxieActe(
       id: id,
+      rawId: rawId,
       lotCode: lotCode,
       batiment: batiment,
       type: type,
@@ -1398,6 +1762,7 @@ class _ProphylaxieActe {
 class _SanteAlerte {
   const _SanteAlerte({
     required this.id,
+    required this.rawId,
     required this.titre,
     required this.message,
     required this.categorie,
@@ -1408,6 +1773,7 @@ class _SanteAlerte {
   });
 
   final String id;
+  final int rawId;
   final String titre;
   final String message;
   final String categorie;
@@ -1419,6 +1785,7 @@ class _SanteAlerte {
   _SanteAlerte copyWith({bool? traitee, String? actionCorrective}) {
     return _SanteAlerte(
       id: id,
+      rawId: rawId,
       titre: titre,
       message: message,
       categorie: categorie,

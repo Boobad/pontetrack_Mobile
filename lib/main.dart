@@ -3,6 +3,8 @@ import 'package:provider/provider.dart';
 import 'core/theme/app_theme.dart';
 import 'data/repositories/auth_repository.dart';
 import 'data/repositories/elevage_repository.dart';
+import 'data/repositories/sante_repository.dart';
+import 'data/repositories/stock_repository.dart';
 import 'data/services/api_client.dart';
 import 'data/services/connectivity_service.dart';
 import 'data/services/local_db_service.dart';
@@ -35,6 +37,8 @@ void main() {
     apiClient: apiClient,
     localDb: localDb,
   );
+  final santeRepository = SanteRepository(apiClient: apiClient);
+  final stockRepository = StockRepository(apiClient: apiClient);
   authViewModel = AuthViewModel(authRepository: authRepository)..initialize();
 
   runApp(
@@ -45,6 +49,8 @@ void main() {
         Provider<ApiClient>.value(value: apiClient),
         Provider<AuthRepository>.value(value: authRepository),
         Provider<ElevageRepository>.value(value: elevageRepository),
+        Provider<SanteRepository>.value(value: santeRepository),
+        Provider<StockRepository>.value(value: stockRepository),
         ChangeNotifierProvider<ConnectivityService>.value(value: connectivity),
         ChangeNotifierProvider<AuthViewModel>.value(value: authViewModel),
       ],

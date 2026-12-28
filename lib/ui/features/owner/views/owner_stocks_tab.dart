@@ -1,6 +1,14 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/success_popup.dart';
+import '../../../../data/repositories/elevage_repository.dart';
+import '../../../../data/repositories/sante_repository.dart';
+import '../../../../data/repositories/stock_repository.dart';
+import '../../../../data/services/api_client.dart';
+import '../../../../domain/models/elevage_models.dart';
+import '../../../../domain/models/sante_stocks_models.dart';
+import '../../auth/view_models/auth_view_model.dart';
 
 /// Page 3 du Propriétaire : Stocks d'Œufs & Tarifs, Stocks d'Aliments, Prophylaxie & Alertes.
 /// Version UI-First interactive avec données de démonstration réalistes.
@@ -13,6 +21,9 @@ class OwnerStocksTab extends StatefulWidget {
 
 class _OwnerStocksTabState extends State<OwnerStocksTab> {
   int _subTabIndex = 0; // 0: Œufs & Tarifs, 1: Aliments, 2: Santé & Alertes
+  bool _isLoading = false;
+  String? _error;
+  List<LotModel> _activeLots = const [];
 
   final List<_MockStockOeuf> _stocksOeufs = [
     _MockStockOeuf(
@@ -55,18 +66,21 @@ class _OwnerStocksTabState extends State<OwnerStocksTab> {
 
   final List<_MockStockAliment> _stocksAliments = [
     _MockStockAliment(
+      id: 1,
       typeAliment: 'Pondeuse Phase 1',
       quantiteKg: 240,
       seuilCritiqueKg: 300,
       prixUnitaireKg: 360,
     ),
     _MockStockAliment(
+      id: 2,
       typeAliment: 'Pondeuse Phase 2',
       quantiteKg: 1150,
       seuilCritiqueKg: 400,
       prixUnitaireKg: 345,
     ),
     _MockStockAliment(
+      id: 3,
       typeAliment: 'Aliment Démarrage',
       quantiteKg: 420,
       seuilCritiqueKg: 150,
@@ -76,6 +90,7 @@ class _OwnerStocksTabState extends State<OwnerStocksTab> {
 
   final List<_MockAlerte> _alertes = [
     _MockAlerte(
+      id: 1,
       titre: 'Stock critique : Pondeuse Phase 1',
       message: 'Il reste 240 kg (seuil critique : 300 kg). Pensez à réapprovisionner.',
       badge: 'STOCK',
@@ -84,6 +99,7 @@ class _OwnerStocksTabState extends State<OwnerStocksTab> {
       lue: false,
     ),
     _MockAlerte(
+      id: 2,
       titre: 'Rappel J-2 : Vaccin Newcastle (La Sota)',
       message: 'Intervention prévue le 25/12/2026 sur LOT-2026-01 (Dr Koné).',
       badge: 'J-2',
@@ -95,6 +111,7 @@ class _OwnerStocksTabState extends State<OwnerStocksTab> {
 
   final List<_MockProphylaxie> _interventions = [
     _MockProphylaxie(
+      id: 1,
       lotCode: 'LOT-2026-01',
       type: 'VACCIN',
       produit: 'Vaccin Newcastle (La Sota)',
@@ -105,6 +122,7 @@ class _OwnerStocksTabState extends State<OwnerStocksTab> {
       statut: 'RAPPEL_J2_ENVOYE',
     ),
     _MockProphylaxie(
+      id: 2,
       lotCode: 'LOT-2026-02',
       type: 'ANTI_STRESS',
       produit: 'Complexe Vitamines AD3E + C',
@@ -115,6 +133,7 @@ class _OwnerStocksTabState extends State<OwnerStocksTab> {
       statut: 'PLANIFIE',
     ),
     _MockProphylaxie(
+      id: 3,
       lotCode: 'LOT-2026-01',
       type: 'VERMIFUGE',
       produit: 'Lévamisole 20%',
@@ -125,6 +144,148 @@ class _OwnerStocksTabState extends State<OwnerStocksTab> {
       statut: 'EXECUTE',
     ),
   ];
+
+  @override
+  void initState() {
+    super.initState();
+    Future.microtask(_loadRealData);
+  }
+
+  Future<void> _loadRealData() async {
+    final authVm = context.read<AuthViewModel>();
+    if (authVm.isPreviewMode) return;
+    final fermeId = authVm.activeFerme?.id;
+    if (fermeId == null) return;
+
+    setState(() {
+      _isLoading = true;
+      _error = null;
+    });
+
+    try {
+      final stockRepo = context.read<StockRepository>();
+      final santeRepo = context.read<SanteRepository>();
+      final elevageRepo = context.read<ElevageRepository>();
+
+      final results = await Future.wait<dynamic>([
+        stockRepo.listStocksOeufs(fermeId),
+        stockRepo.listStocksAliments(fermeId),
+        santeRepo.listAlertes(fermeId),
+        santeRepo.listInterventions(fermeId),
+        elevageRepo.listLots(fermeId, actifsSeulement: true),
+      ]);
+
+      final oeufs = results[0] as List<StockOeufModel>;
+      final aliments = results[1] as List<StockAlimentModel>;
+      final alertes = results[2] as List<AlerteModel>;
+      final interventions = results[3] as List<ProphylaxieModel>;
+      final lots = results[4] as List<LotModel>;
+
+      String labelForCat(String c) => switch (c) {
+            'COMMERCIALISABLE' => 'Œufs commercialisables',
+            'PETIT_HORS_CALIBRE' => 'Petits / Hors calibre',
+            'SALE' => 'Œufs sales',
+            'FELE_CASSE' => 'Fêlés / Cassés',
+            _ => c,
+          };
+
+      Color colorForCat(String c) => switch (c) {
+            'COMMERCIALISABLE' => AppTheme.primaryGreen,
+            'PETIT_HORS_CALIBRE' => AppTheme.infoBlue,
+            'SALE' => AppTheme.accentAmber,
+            _ => AppTheme.dangerRed,
+          };
+
+      if (!mounted) return;
+      setState(() {
+        _activeLots = lots;
+
+        if (oeufs.isNotEmpty) {
+          _stocksOeufs
+            ..clear()
+            ..addAll(
+              oeufs.map(
+                (o) => _MockStockOeuf(
+                  categorie: o.categorie,
+                  label: labelForCat(o.categorie),
+                  unites: o.quantiteUnites,
+                  prixUnite: o.prixUnite.round(),
+                  prixAlveole: o.prixAlveole30.round(),
+                  prixCarton: o.prixCarton.round(),
+                  color: colorForCat(o.categorie),
+                ),
+              ),
+            );
+        }
+
+        _stocksAliments
+          ..clear()
+          ..addAll(
+            aliments.map(
+              (a) => _MockStockAliment(
+                id: a.id,
+                typeAliment: a.typeAliment,
+                quantiteKg: a.quantiteActuelleKg,
+                seuilCritiqueKg: a.seuilCritiqueKg,
+                prixUnitaireKg: a.prixUnitaireKg.round(),
+              ),
+            ),
+          );
+
+        _alertes
+          ..clear()
+          ..addAll(
+            alertes.map((a) {
+              final color = switch (a.severite) {
+                'CRITICAL' => AppTheme.dangerRed,
+                'WARNING' => AppTheme.accentAmber,
+                _ => AppTheme.infoBlue,
+              };
+              final icon = switch (a.type) {
+                'RAPPEL_VACCIN' => Icons.vaccines_rounded,
+                'STOCK_CRITIQUE' => Icons.inventory_2_outlined,
+                'SURPEUPLEMENT_LOT' => Icons.home_work_outlined,
+                _ => Icons.warning_amber_rounded,
+              };
+              return _MockAlerte(
+                id: a.id,
+                titre: a.titre,
+                message: a.message,
+                badge: a.severite,
+                color: color,
+                icon: icon,
+                lue: a.lue,
+              );
+            }),
+          );
+
+        _interventions
+          ..clear()
+          ..addAll(
+            interventions.map(
+              (p) => _MockProphylaxie(
+                id: p.id,
+                lotCode: p.codeLot,
+                type: p.type,
+                produit: p.produit,
+                dosage: p.dosage ?? 'Selon protocole',
+                datePrevue: formatIsoDateFr(p.datePrevue),
+                intervenant: p.intervenant ?? 'Non précisé',
+                cout: (p.cout ?? 0).round(),
+                statut: p.statut,
+              ),
+            ),
+          );
+        _isLoading = false;
+      });
+    } on ApiFailure catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _isLoading = false;
+        _error = e.message;
+      });
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -172,12 +333,31 @@ class _OwnerStocksTabState extends State<OwnerStocksTab> {
               ),
             ),
             const Divider(height: 1),
+            if (_error != null)
+              Container(
+                width: double.infinity,
+                color: Colors.red.shade50,
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                child: Row(
+                  children: [
+                    const Icon(Icons.error_outline_rounded, color: AppTheme.dangerRed, size: 18),
+                    const SizedBox(width: 8),
+                    Expanded(child: Text(_error!, style: const TextStyle(fontSize: 12.5))),
+                    TextButton(onPressed: _loadRealData, child: const Text('Réessayer')),
+                  ],
+                ),
+              ),
             Expanded(
-              child: switch (_subTabIndex) {
-                0 => _buildOeufsView(),
-                1 => _buildAlimentsView(),
-                _ => _buildSanteView(),
-              },
+              child: _isLoading
+                  ? const Center(child: CircularProgressIndicator())
+                  : RefreshIndicator(
+                      onRefresh: _loadRealData,
+                      child: switch (_subTabIndex) {
+                        0 => _buildOeufsView(),
+                        1 => _buildAlimentsView(),
+                        _ => _buildSanteView(),
+                      },
+                    ),
             ),
           ],
         ),
@@ -204,7 +384,8 @@ class _OwnerStocksTabState extends State<OwnerStocksTab> {
   // SOUS-ONGLET 1 : STOCKS D'OEUFS & CONFIGURATION DES PRIX
   // ===========================================================================
   Widget _buildOeufsView() {
-    final comm = _stocksOeufs.first;
+    final comm = _stocksOeufs.where((s) => s.categorie == 'COMMERCIALISABLE').firstOrNull ??
+        _stocksOeufs.first;
     final alv = comm.unites ~/ 30;
     final reste = comm.unites % 30;
     final valeurEstimee = alv * comm.prixAlveole;
@@ -545,12 +726,27 @@ class _OwnerStocksTabState extends State<OwnerStocksTab> {
             ),
             if (nonLues.isNotEmpty)
               TextButton(
-                onPressed: () {
-                  setState(() {
-                    for (final a in _alertes) {
-                      a.lue = true;
-                    }
-                  });
+                onPressed: () async {
+                  final authVm = context.read<AuthViewModel>();
+                  if (authVm.isPreviewMode) {
+                    setState(() {
+                      for (final a in _alertes) {
+                        a.lue = true;
+                      }
+                    });
+                    return;
+                  }
+                  final fermeId = authVm.activeFerme?.id;
+                  if (fermeId == null) return;
+                  try {
+                    await context.read<SanteRepository>().marquerToutesAlertesLues(fermeId);
+                    await _loadRealData();
+                  } on ApiFailure catch (e) {
+                    if (!mounted) return;
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(content: Text(e.message), backgroundColor: AppTheme.dangerRed),
+                    );
+                  }
                 },
                 child: const Text('Tout marquer lu'),
               ),
@@ -588,7 +784,24 @@ class _OwnerStocksTabState extends State<OwnerStocksTab> {
                     : IconButton(
                         tooltip: 'Marquer lu',
                         icon: const Icon(Icons.check_circle_outline_rounded, color: AppTheme.primaryGreen),
-                        onPressed: () => setState(() => al.lue = true),
+                        onPressed: () async {
+                          final authVm = context.read<AuthViewModel>();
+                          if (authVm.isPreviewMode) {
+                            setState(() => al.lue = true);
+                            return;
+                          }
+                          final fermeId = authVm.activeFerme?.id;
+                          if (fermeId == null) return;
+                          try {
+                            await context.read<SanteRepository>().marquerAlerteLue(fermeId, al.id);
+                            await _loadRealData();
+                          } on ApiFailure catch (e) {
+                            if (!mounted) return;
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(content: Text(e.message), backgroundColor: AppTheme.dangerRed),
+                            );
+                          }
+                        },
                       ),
               ),
             ),
@@ -678,7 +891,24 @@ class _OwnerStocksTabState extends State<OwnerStocksTab> {
                       foregroundColor: AppTheme.dangerRed,
                       side: const BorderSide(color: AppTheme.dangerRed),
                     ),
-                    onPressed: () => setState(() => p.statut = 'ANNULE'),
+                    onPressed: () async {
+                      final authVm = context.read<AuthViewModel>();
+                      if (authVm.isPreviewMode) {
+                        setState(() => p.statut = 'ANNULE');
+                        return;
+                      }
+                      final fermeId = authVm.activeFerme?.id;
+                      if (fermeId == null) return;
+                      try {
+                        await context.read<SanteRepository>().annuler(fermeId, p.id);
+                        await _loadRealData();
+                      } on ApiFailure catch (e) {
+                        if (!mounted) return;
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(content: Text(e.message), backgroundColor: AppTheme.dangerRed),
+                        );
+                      }
+                    },
                     child: const Text('Annuler', style: TextStyle(fontSize: 13)),
                   ),
                 ],
@@ -717,16 +947,39 @@ class _OwnerStocksTabState extends State<OwnerStocksTab> {
             ),
             const SizedBox(height: 20),
             ElevatedButton(
-              onPressed: () {
-                setState(() {
-                  s.prixAlveole = int.tryParse(aCtrl.text) ?? s.prixAlveole;
-                });
-                Navigator.pop(ctx);
+              onPressed: () async {
+                final newPrix = int.tryParse(aCtrl.text.trim()) ?? s.prixAlveole;
+                if (newPrix <= 0) return;
+                final authVm = context.read<AuthViewModel>();
+                if (authVm.isPreviewMode) {
+                  setState(() => s.prixAlveole = newPrix);
+                  Navigator.pop(ctx);
+                } else {
+                  final fermeId = authVm.activeFerme?.id;
+                  if (fermeId == null) return;
+                  try {
+                    await context.read<StockRepository>().updatePrixOeuf(
+                          fermeId,
+                          s.categorie,
+                          prixAlveole30: newPrix.toDouble(),
+                        );
+                    if (!ctx.mounted) return;
+                    Navigator.pop(ctx);
+                    await _loadRealData();
+                  } on ApiFailure catch (e) {
+                    if (!mounted) return;
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(content: Text(e.message), backgroundColor: AppTheme.dangerRed),
+                    );
+                    return;
+                  }
+                }
+                if (!mounted) return;
                 showSuccessPopup(
                   context,
                   title: 'Prix mis à jour !',
                   subtitle: s.label,
-                  highlight: '${s.prixAlveole} FCFA / alvéole',
+                  highlight: '$newPrix FCFA / alvéole',
                   icon: Icons.price_check_rounded,
                 );
               },
@@ -765,16 +1018,42 @@ class _OwnerStocksTabState extends State<OwnerStocksTab> {
             TextField(controller: motifCtrl, decoration: const InputDecoration(labelText: 'Motif (obligatoire pour audit)')),
             const SizedBox(height: 18),
             ElevatedButton(
-              onPressed: () {
-                final delta = int.tryParse(varCtrl.text) ?? 0;
-                setState(() => s.unites = (s.unites + delta).clamp(0, 9999999));
-                Navigator.pop(ctx);
+              onPressed: () async {
+                final delta = int.tryParse(varCtrl.text.trim()) ?? 0;
+                final motif = motifCtrl.text.trim();
+                if (delta == 0 || motif.isEmpty) return;
+                final authVm = context.read<AuthViewModel>();
+                if (authVm.isPreviewMode) {
+                  setState(() => s.unites = (s.unites + delta).clamp(0, 9999999));
+                  Navigator.pop(ctx);
+                } else {
+                  final fermeId = authVm.activeFerme?.id;
+                  if (fermeId == null) return;
+                  try {
+                    await context.read<StockRepository>().ajusterCasseOeufs(
+                          fermeId,
+                          s.categorie,
+                          variationUnites: delta,
+                          motif: motif,
+                        );
+                    if (!ctx.mounted) return;
+                    Navigator.pop(ctx);
+                    await _loadRealData();
+                  } on ApiFailure catch (e) {
+                    if (!mounted) return;
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(content: Text(e.message), backgroundColor: AppTheme.dangerRed),
+                    );
+                    return;
+                  }
+                }
+                if (!mounted) return;
                 showSuccessPopup(
                   context,
                   title: 'Stock ajusté !',
                   subtitle: s.label,
                   highlight: '${delta >= 0 ? "+" : ""}$delta œuf(s)',
-                  details: motifCtrl.text.trim(),
+                  details: motif,
                   icon: Icons.tune_rounded,
                   color: delta < 0 ? AppTheme.accentAmber : AppTheme.primaryGreen,
                 );
@@ -820,13 +1099,40 @@ class _OwnerStocksTabState extends State<OwnerStocksTab> {
               ),
               const SizedBox(height: 12),
               ElevatedButton(
-                onPressed: () {
-                  final kg = double.tryParse(kgCtrl.text) ?? 0;
-                  setState(() {
-                    a.quantiteKg += kg;
-                    a.prixUnitaireKg = int.tryParse(prixCtrl.text) ?? a.prixUnitaireKg;
-                  });
-                  Navigator.pop(ctx);
+                onPressed: () async {
+                  final kg = double.tryParse(kgCtrl.text.trim().replaceAll(',', '.')) ?? 0;
+                  final pu = double.tryParse(prixCtrl.text.trim().replaceAll(',', '.')) ?? a.prixUnitaireKg.toDouble();
+                  if (kg <= 0) return;
+                  final authVm = context.read<AuthViewModel>();
+                  if (authVm.isPreviewMode) {
+                    setState(() {
+                      a.quantiteKg += kg;
+                      a.prixUnitaireKg = pu.round();
+                    });
+                    Navigator.pop(ctx);
+                  } else {
+                    final fermeId = authVm.activeFerme?.id;
+                    if (fermeId == null) return;
+                    try {
+                      await context.read<StockRepository>().entreeStockAliment(
+                            fermeId,
+                            a.id,
+                            quantiteKg: kg,
+                            prixUnitaireKg: pu,
+                            enregistrerCharge: enregistrerCharge,
+                          );
+                      if (!ctx.mounted) return;
+                      Navigator.pop(ctx);
+                      await _loadRealData();
+                    } on ApiFailure catch (e) {
+                      if (!mounted) return;
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(content: Text(e.message), backgroundColor: AppTheme.dangerRed),
+                      );
+                      return;
+                    }
+                  }
+                  if (!mounted) return;
                   showSuccessPopup(
                     context,
                     title: 'Achat d\'aliment ajouté !',
@@ -872,16 +1178,42 @@ class _OwnerStocksTabState extends State<OwnerStocksTab> {
             TextField(controller: motifCtrl, decoration: const InputDecoration(labelText: 'Motif (audit obligatoire)')),
             const SizedBox(height: 18),
             ElevatedButton(
-              onPressed: () {
-                final delta = double.tryParse(varCtrl.text) ?? 0;
-                setState(() => a.quantiteKg = (a.quantiteKg + delta).clamp(0, 999999));
-                Navigator.pop(ctx);
+              onPressed: () async {
+                final delta = double.tryParse(varCtrl.text.trim().replaceAll(',', '.')) ?? 0;
+                final motif = motifCtrl.text.trim();
+                if (delta == 0 || motif.isEmpty) return;
+                final authVm = context.read<AuthViewModel>();
+                if (authVm.isPreviewMode) {
+                  setState(() => a.quantiteKg = (a.quantiteKg + delta).clamp(0, 999999));
+                  Navigator.pop(ctx);
+                } else {
+                  final fermeId = authVm.activeFerme?.id;
+                  if (fermeId == null) return;
+                  try {
+                    await context.read<StockRepository>().ajusterStockAliment(
+                          fermeId,
+                          a.id,
+                          variationKg: delta,
+                          motif: motif,
+                        );
+                    if (!ctx.mounted) return;
+                    Navigator.pop(ctx);
+                    await _loadRealData();
+                  } on ApiFailure catch (e) {
+                    if (!mounted) return;
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(content: Text(e.message), backgroundColor: AppTheme.dangerRed),
+                    );
+                    return;
+                  }
+                }
+                if (!mounted) return;
                 showSuccessPopup(
                   context,
                   title: 'Stock corrigé !',
                   subtitle: a.typeAliment,
                   highlight: '${delta >= 0 ? "+" : ""}${delta.toStringAsFixed(0)} kg',
-                  details: motifCtrl.text.trim(),
+                  details: motif,
                   icon: Icons.tune_rounded,
                   color: delta < 0 ? AppTheme.accentAmber : AppTheme.primaryGreen,
                 );
@@ -927,25 +1259,57 @@ class _OwnerStocksTabState extends State<OwnerStocksTab> {
             TextField(controller: prixCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Prix unitaire (FCFA/kg)')),
             const SizedBox(height: 18),
             ElevatedButton(
-              onPressed: () {
-                setState(() {
-                  _stocksAliments.add(
-                    _MockStockAliment(
-                      typeAliment: nomCtrl.text.trim(),
-                      quantiteKg: double.tryParse(qteCtrl.text) ?? 0,
-                      seuilCritiqueKg: double.tryParse(seuilCtrl.text) ?? 100,
-                      prixUnitaireKg: int.tryParse(prixCtrl.text) ?? 350,
-                    ),
-                  );
-                });
+              onPressed: () async {
+                final nom = nomCtrl.text.trim();
+                final qte = double.tryParse(qteCtrl.text.trim().replaceAll(',', '.')) ?? 0;
+                final seuil = double.tryParse(seuilCtrl.text.trim().replaceAll(',', '.')) ?? 100;
+                final prix = double.tryParse(prixCtrl.text.trim().replaceAll(',', '.')) ?? 0;
+                if (nom.isEmpty) return;
+
+                final authVm = context.read<AuthViewModel>();
+                if (authVm.isPreviewMode) {
+                  setState(() {
+                    _stocksAliments.add(
+                      _MockStockAliment(
+                        id: _stocksAliments.length + 10,
+                        typeAliment: nom,
+                        quantiteKg: qte,
+                        seuilCritiqueKg: seuil,
+                        prixUnitaireKg: prix.round(),
+                      ),
+                    );
+                  });
                   Navigator.pop(ctx);
-                  showSuccessPopup(
-                    context,
-                    title: 'Stock créé !',
-                    subtitle: nomCtrl.text.trim(),
-                    highlight: '${qteCtrl.text} kg ajoutés',
-                    icon: Icons.grain_rounded,
-                  );
+                } else {
+                  final fermeId = authVm.activeFerme?.id;
+                  if (fermeId == null) return;
+                  try {
+                    await context.read<StockRepository>().createStockAliment(
+                          fermeId,
+                          typeAliment: nom,
+                          quantiteInitialeKg: qte,
+                          seuilCritiqueKg: seuil,
+                          prixUnitaireKg: prix,
+                        );
+                    if (!ctx.mounted) return;
+                    Navigator.pop(ctx);
+                    await _loadRealData();
+                  } on ApiFailure catch (e) {
+                    if (!mounted) return;
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(content: Text(e.message), backgroundColor: AppTheme.dangerRed),
+                    );
+                    return;
+                  }
+                }
+                if (!mounted) return;
+                showSuccessPopup(
+                  context,
+                  title: 'Stock créé !',
+                  subtitle: nom,
+                  highlight: '${qte.toStringAsFixed(0)} kg ajoutés',
+                  icon: Icons.grain_rounded,
+                );
               },
               child: const Text('Créer le stock'),
             ),
@@ -956,9 +1320,26 @@ class _OwnerStocksTabState extends State<OwnerStocksTab> {
   }
 
   void _openPlanifierSoinSheet() {
+    final authVm = context.read<AuthViewModel>();
+    if (!authVm.isPreviewMode && _activeLots.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Créez d\'abord un lot actif avant de planifier un vaccin/soin.'),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      return;
+    }
+
+    LotModel? selectedLot = _activeLots.isNotEmpty ? _activeLots.first : null;
     final prodCtrl = TextEditingController(text: 'Rappel Gumboro');
     final dosCtrl = TextEditingController(text: '1 dose / sujet');
     final coutCtrl = TextEditingController(text: '30000');
+    final inTwoDays = DateTime.now().add(const Duration(days: 2));
+    final dateCtrl = TextEditingController(
+      text:
+          '${inTwoDays.day.toString().padLeft(2, '0')}/${inTwoDays.month.toString().padLeft(2, '0')}/${inTwoDays.year}',
+    );
     String type = 'VACCIN';
 
     showModalBottomSheet<void>(
@@ -970,60 +1351,132 @@ class _OwnerStocksTabState extends State<OwnerStocksTab> {
       builder: (ctx) => Padding(
         padding: EdgeInsets.fromLTRB(20, 20, 20, MediaQuery.viewInsetsOf(ctx).bottom + 20),
         child: StatefulBuilder(
-          builder: (ctx, setModalState) => Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const Text('Planifier une prophylaxie', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
-              const SizedBox(height: 12),
-              DropdownButtonFormField<String>(
-                initialValue: type,
-                decoration: const InputDecoration(labelText: 'Type'),
-                items: const [
-                  DropdownMenuItem(value: 'VACCIN', child: Text('Vaccin')),
-                  DropdownMenuItem(value: 'VERMIFUGE', child: Text('Vermifuge')),
-                  DropdownMenuItem(value: 'ANTI_STRESS', child: Text('Anti-stress')),
-                  DropdownMenuItem(value: 'TRAITEMENT', child: Text('Traitement')),
+          builder: (ctx, setModalState) => SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Text('Planifier une prophylaxie', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+                const SizedBox(height: 12),
+                if (selectedLot != null) ...[
+                  DropdownButtonFormField<int>(
+                    initialValue: selectedLot!.id,
+                    isExpanded: true,
+                    decoration: const InputDecoration(labelText: 'Lot concerné'),
+                    items: _activeLots
+                        .map(
+                          (l) => DropdownMenuItem(
+                            value: l.id,
+                            child: Text('${l.codeLot} (${l.batimentCode})', overflow: TextOverflow.ellipsis),
+                          ),
+                        )
+                        .toList(),
+                    onChanged: (v) {
+                      if (v != null) {
+                        setModalState(() => selectedLot = _activeLots.firstWhere((l) => l.id == v));
+                      }
+                    },
+                  ),
+                  const SizedBox(height: 12),
                 ],
-                onChanged: (v) => setModalState(() => type = v ?? type),
-              ),
-              const SizedBox(height: 12),
-              TextField(controller: prodCtrl, decoration: const InputDecoration(labelText: 'Produit')),
-              const SizedBox(height: 12),
-              TextField(controller: dosCtrl, decoration: const InputDecoration(labelText: 'Dosage')),
-              const SizedBox(height: 12),
-              TextField(controller: coutCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Coût estimé (FCFA)')),
-              const SizedBox(height: 18),
-              ElevatedButton(
-                onPressed: () {
-                  setState(() {
-                    _interventions.insert(
-                      0,
-                      _MockProphylaxie(
-                        lotCode: 'LOT-2026-01',
-                        type: type,
-                        produit: prodCtrl.text.trim(),
-                        dosage: dosCtrl.text.trim(),
-                        datePrevue: '30/12/2026',
-                        intervenant: 'Dr Koné',
-                        cout: int.tryParse(coutCtrl.text) ?? 0,
-                        statut: 'PLANIFIE',
+                DropdownButtonFormField<String>(
+                  initialValue: type,
+                  isExpanded: true,
+                  decoration: const InputDecoration(labelText: 'Type'),
+                  items: const [
+                    DropdownMenuItem(value: 'VACCIN', child: Text('Vaccin')),
+                    DropdownMenuItem(value: 'VERMIFUGE', child: Text('Vermifuge')),
+                    DropdownMenuItem(value: 'ANTI_STRESS', child: Text('Anti-stress / Vitamines')),
+                    DropdownMenuItem(value: 'TRAITEMENT', child: Text('Traitement')),
+                  ],
+                  onChanged: (v) => setModalState(() => type = v ?? type),
+                ),
+                const SizedBox(height: 12),
+                TextField(controller: prodCtrl, decoration: const InputDecoration(labelText: 'Produit')),
+                const SizedBox(height: 12),
+                TextField(controller: dosCtrl, decoration: const InputDecoration(labelText: 'Dosage')),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: dateCtrl,
+                        decoration: const InputDecoration(labelText: 'Date prévue'),
                       ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: TextField(
+                        controller: coutCtrl,
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(labelText: 'Coût estimé (FCFA)'),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 18),
+                ElevatedButton(
+                  onPressed: () async {
+                    final prod = prodCtrl.text.trim();
+                    if (prod.isEmpty) return;
+                    final cout = double.tryParse(coutCtrl.text.trim()) ?? 0;
+
+                    if (authVm.isPreviewMode) {
+                      setState(() {
+                        _interventions.insert(
+                          0,
+                          _MockProphylaxie(
+                            id: _interventions.length + 10,
+                            lotCode: selectedLot?.codeLot ?? 'LOT-2026-01',
+                            type: type,
+                            produit: prod,
+                            dosage: dosCtrl.text.trim(),
+                            datePrevue: dateCtrl.text.trim(),
+                            intervenant: 'Dr Koné',
+                            cout: cout.round(),
+                            statut: 'PLANIFIE',
+                          ),
+                        );
+                      });
+                      Navigator.pop(ctx);
+                    } else {
+                      final fermeId = authVm.activeFerme?.id;
+                      if (fermeId == null || selectedLot == null) return;
+                      try {
+                        await context.read<SanteRepository>().planifier(
+                              fermeId,
+                              lotId: selectedLot!.id,
+                              type: type,
+                              produit: prod,
+                              dosage: dosCtrl.text.trim(),
+                              datePrevueIso: normalizeDateToIso(dateCtrl.text),
+                              cout: cout,
+                            );
+                        if (!ctx.mounted) return;
+                        Navigator.pop(ctx);
+                        await _loadRealData();
+                      } on ApiFailure catch (e) {
+                        if (!mounted) return;
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(content: Text(e.message), backgroundColor: AppTheme.dangerRed),
+                        );
+                        return;
+                      }
+                    }
+                    if (!mounted) return;
+                    showSuccessPopup(
+                      context,
+                      title: 'Soin programmé !',
+                      subtitle: '$prod • ${selectedLot?.codeLot ?? "LOT-2026-01"}',
+                      highlight: 'Prévu le ${dateCtrl.text.trim()}',
+                      icon: Icons.vaccines_rounded,
+                      color: AppTheme.infoBlue,
                     );
-                  });
-                  Navigator.pop(ctx);
-                  showSuccessPopup(
-                    context,
-                    title: 'Soin programmé !',
-                    subtitle: '${prodCtrl.text.trim()} • LOT-2026-01',
-                    highlight: 'Prévu le 30/12/2026',
-                    icon: Icons.vaccines_rounded,
-                    color: AppTheme.infoBlue,
-                  );
-                },
-                child: const Text('Planifier l\'intervention'),
-              ),
-            ],
+                  },
+                  child: const Text('Planifier l\'intervention'),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -1053,15 +1506,45 @@ class _OwnerStocksTabState extends State<OwnerStocksTab> {
             TextField(controller: coutCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Coût réel (FCFA)')),
             const SizedBox(height: 18),
             ElevatedButton(
-              onPressed: () {
-                setState(() {
-                  p.intervenant = intCtrl.text.trim();
-                  p.cout = int.tryParse(coutCtrl.text) ?? p.cout;
-                  p.statut = 'EXECUTE';
-                });
-                Navigator.pop(ctx);
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Intervention exécutée et coût imputé en soins vétérinaires.')),
+              onPressed: () async {
+                final cout = double.tryParse(coutCtrl.text.trim()) ?? p.cout.toDouble();
+                final authVm = context.read<AuthViewModel>();
+                if (authVm.isPreviewMode) {
+                  setState(() {
+                    p.intervenant = intCtrl.text.trim();
+                    p.cout = cout.round();
+                    p.statut = 'EXECUTE';
+                  });
+                  Navigator.pop(ctx);
+                } else {
+                  final fermeId = authVm.activeFerme?.id;
+                  if (fermeId == null) return;
+                  try {
+                    await context.read<SanteRepository>().executer(
+                          fermeId,
+                          p.id,
+                          dateExecutionIso: todayIsoDate(),
+                          intervenant: intCtrl.text.trim(),
+                          cout: cout,
+                        );
+                    if (!ctx.mounted) return;
+                    Navigator.pop(ctx);
+                    await _loadRealData();
+                  } on ApiFailure catch (e) {
+                    if (!mounted) return;
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(content: Text(e.message), backgroundColor: AppTheme.dangerRed),
+                    );
+                    return;
+                  }
+                }
+                if (!mounted) return;
+                showSuccessPopup(
+                  context,
+                  title: 'Soin effectué !',
+                  subtitle: p.produit,
+                  highlight: cout > 0 ? 'Coût : ${_formatFcfa(cout.round())}' : 'Marqué comme fait ✓',
+                  icon: Icons.vaccines_rounded,
                 );
               },
               child: const Text('Confirmer l\'exécution'),
@@ -1123,12 +1606,14 @@ class _MockStockOeuf {
 
 class _MockStockAliment {
   _MockStockAliment({
+    required this.id,
     required this.typeAliment,
     required this.quantiteKg,
     required this.seuilCritiqueKg,
     required this.prixUnitaireKg,
   });
 
+  final int id;
   final String typeAliment;
   double quantiteKg;
   final double seuilCritiqueKg;
@@ -1139,6 +1624,7 @@ class _MockStockAliment {
 
 class _MockAlerte {
   _MockAlerte({
+    required this.id,
     required this.titre,
     required this.message,
     required this.badge,
@@ -1147,6 +1633,7 @@ class _MockAlerte {
     required this.lue,
   });
 
+  final int id;
   final String titre;
   final String message;
   final String badge;
@@ -1157,6 +1644,7 @@ class _MockAlerte {
 
 class _MockProphylaxie {
   _MockProphylaxie({
+    required this.id,
     required this.lotCode,
     required this.type,
     required this.produit,
@@ -1167,6 +1655,7 @@ class _MockProphylaxie {
     required this.statut,
   });
 
+  final int id;
   final String lotCode;
   final String type;
   final String produit;
