@@ -14,19 +14,24 @@ class ElevageRepository {
   final ApiClient _api;
   final LocalDbService _db;
   final Uuid _uuid = const Uuid();
+  List<SoucheModel>? _souchesCache;
 
   // ---------------------------------------------------------------------------
   // SOUCHES, BÂTIMENTS & LOTS
   // ---------------------------------------------------------------------------
 
-  Future<List<SoucheModel>> listSouches() async {
+  Future<List<SoucheModel>> listSouches({bool forceRefresh = false}) async {
+    if (!forceRefresh && _souchesCache != null && _souchesCache!.isNotEmpty) {
+      return _souchesCache!;
+    }
     try {
       final res = await _api.dio.get<List<dynamic>>('/api/souches/liste');
       final list = res.data ?? const [];
-      return list
+      _souchesCache = list
           .whereType<Map<String, dynamic>>()
           .map(SoucheModel.fromJson)
           .toList();
+      return _souchesCache!;
     } catch (e) {
       throw ApiClient.parseError(e);
     }

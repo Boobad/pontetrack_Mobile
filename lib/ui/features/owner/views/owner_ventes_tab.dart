@@ -24,6 +24,7 @@ class _OwnerVentesTabState extends State<OwnerVentesTab> {
   String _venteFilter = 'Toutes';
   bool _debiteursSeulement = false;
   bool _isLoading = false;
+  bool _hasLoadedOnce = false;
   String? _error;
 
   final List<_MockClient> _clients = [
@@ -138,7 +139,7 @@ class _OwnerVentesTabState extends State<OwnerVentesTab> {
     if (fermeId == null) return;
 
     setState(() {
-      _isLoading = true;
+      if (!_hasLoadedOnce) _isLoading = true;
       _error = null;
     });
 
@@ -200,6 +201,7 @@ class _OwnerVentesTabState extends State<OwnerVentesTab> {
               ),
             ),
           );
+        _hasLoadedOnce = true;
         _isLoading = false;
       });
     } on ApiFailure catch (e) {
@@ -703,7 +705,7 @@ class _OwnerVentesTabState extends State<OwnerVentesTab> {
                         if (fermeId == null) return;
                         try {
                           await context.read<ChargeRepository>().deleteCharge(fermeId, ch.id);
-                          await _loadRealData();
+                          _loadRealData();
                         } on ApiFailure catch (e) {
                           if (!mounted) return;
                           ScaffoldMessenger.of(context).showSnackBar(
@@ -804,7 +806,7 @@ class _OwnerVentesTabState extends State<OwnerVentesTab> {
                           );
                       if (!ctx.mounted) return;
                       Navigator.pop(ctx);
-                      await _loadRealData();
+                      _loadRealData();
                     } on ApiFailure catch (e) {
                       if (!mounted) return;
                       ScaffoldMessenger.of(context).showSnackBar(

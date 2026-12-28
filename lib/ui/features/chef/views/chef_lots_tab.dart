@@ -26,6 +26,7 @@ class _ChefLotsTabState extends State<ChefLotsTab> {
   int _subTabIndex = 0; // 0: Lots, 1: Bâtiments
   String _lotFilter = 'Actifs'; // Actifs | Clôturés | Tous
   bool _isLoading = false;
+  bool _hasLoadedOnce = false;
   String? _error;
 
   List<SoucheModel> _souches = const [
@@ -148,7 +149,7 @@ class _ChefLotsTabState extends State<ChefLotsTab> {
     if (fermeId == null) return;
 
     setState(() {
-      _isLoading = true;
+      if (!_hasLoadedOnce) _isLoading = true;
       _error = null;
     });
 
@@ -225,6 +226,7 @@ class _ChefLotsTabState extends State<ChefLotsTab> {
               );
             }),
           );
+        _hasLoadedOnce = true;
         _isLoading = false;
       });
     } on ApiFailure catch (e) {
@@ -388,7 +390,7 @@ class _ChefLotsTabState extends State<ChefLotsTab> {
                                     .updatePhaseLot(fermeId, lot.id, selectedPhase);
                                 if (!ctx.mounted) return;
                                 Navigator.pop(ctx);
-                                await _loadRealData();
+                                _loadRealData();
                               } on ApiFailure catch (e) {
                                 if (!ctx.mounted) return;
                                 setModalState(() => saving = false);
@@ -825,7 +827,7 @@ class _ChefLotsTabState extends State<ChefLotsTab> {
                                       }
                                       if (!ctx.mounted) return;
                                       Navigator.pop(ctx);
-                                      await _loadRealData();
+                                      _loadRealData();
                                     } on ApiFailure catch (e) {
                                       if (!ctx.mounted) return;
                                       setModalState(() => saving = false);
@@ -982,7 +984,7 @@ class _ChefLotsTabState extends State<ChefLotsTab> {
                   quantite: submission.quantite,
                   nouveauCodeLot: submission.nouveauCodeLot,
                 );
-            await _loadRealData();
+            _loadRealData();
           } on ApiFailure catch (e) {
             return e.message;
           }
@@ -1109,7 +1111,7 @@ class _ChefLotsTabState extends State<ChefLotsTab> {
                                     );
                                 if (!ctx.mounted) return;
                                 Navigator.pop(ctx);
-                                await _loadRealData();
+                                _loadRealData();
                               } on ApiFailure catch (e) {
                                 if (!ctx.mounted) return;
                                 setModalState(() => saving = false);
@@ -1169,7 +1171,7 @@ class _ChefLotsTabState extends State<ChefLotsTab> {
               capaciteMax: bat.capaciteMax,
               statut: nextStatut,
             );
-        await _loadRealData();
+        _loadRealData();
       } on ApiFailure catch (e) {
         if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(

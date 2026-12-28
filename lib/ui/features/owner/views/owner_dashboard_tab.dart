@@ -31,6 +31,7 @@ class _OwnerDashboardTabState extends State<OwnerDashboardTab> {
   int _selectedPeriodIndex = 2; // 0: Aujourd'hui, 1: 7 jours, 2: Ce mois
   String _selectedLot = 'LOT-2026-01 (ISA Brown)';
   bool _isLoading = false;
+  bool _hasLoadedOnce = false;
   String? _error;
 
   DashboardResumeModel? _realResume;
@@ -57,7 +58,7 @@ class _OwnerDashboardTabState extends State<OwnerDashboardTab> {
     if (fermeId == null) return;
 
     setState(() {
-      _isLoading = true;
+      if (!_hasLoadedOnce) _isLoading = true;
       _error = null;
     });
 
@@ -76,17 +77,14 @@ class _OwnerDashboardTabState extends State<OwnerDashboardTab> {
       final lots = results[1] as List<LotModel>;
       final alertes = results[2] as List<AlerteModel>;
 
-      CourbePonteLotModel? courbe;
       String selectedLotLabel = _selectedLot;
+      LotModel? chosen;
       if (lots.isNotEmpty) {
-        final chosen = lots.firstWhere(
+        chosen = lots.firstWhere(
           (l) => '${l.codeLot} (${l.soucheNom})' == _selectedLot,
           orElse: () => lots.first,
         );
         selectedLotLabel = '${chosen.codeLot} (${chosen.soucheNom})';
-        try {
-          courbe = await dashRepo.getCourbePonteLot(fermeId, chosen.id);
-        } catch (_) {}
       }
 
       if (!mounted) return;
@@ -94,10 +92,18 @@ class _OwnerDashboardTabState extends State<OwnerDashboardTab> {
         _realResume = resume;
         _realLots = lots;
         _realAlertes = alertes;
-        _realCourbe = courbe;
         _selectedLot = selectedLotLabel;
+        _hasLoadedOnce = true;
         _isLoading = false;
       });
+
+      // Charge la courbe de ponte sans bloquer l'affichage des KPIs
+      if (chosen != null) {
+        dashRepo.getCourbePonteLot(fermeId, chosen.id).then((courbe) {
+          if (!mounted) return;
+          setState(() => _realCourbe = courbe);
+        }).catchError((_) {});
+      }
     } on ApiFailure catch (e) {
       if (!mounted) return;
       setState(() {

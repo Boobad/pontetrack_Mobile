@@ -38,6 +38,18 @@ class _RoleHomeShellState extends State<RoleHomeShell> {
   int _pendingSyncCount = 0;
   bool _isBannerSyncing = false;
 
+  // Garde les onglets déjà visités en mémoire (lazy IndexedStack) pour éviter de
+  // recharger toutes les API à chaque changement d'onglet.
+  String? _activeScopeKey;
+  final Set<int> _visitedTabs = {0};
+
+  void _selectTab(int index) {
+    setState(() {
+      _selectedIndex = index;
+      _visitedTabs.add(index);
+    });
+  }
+
   @override
   void initState() {
     super.initState();
@@ -126,7 +138,16 @@ class _RoleHomeShellState extends State<RoleHomeShell> {
     final user = authVm.user!;
     final ferme = authVm.activeFerme!;
     final tabs = _tabsForRole(user.role);
+    final scopeKey = 'ferme_${ferme.id}_${user.role.name}_${authVm.isPreviewMode}';
+    if (_activeScopeKey != scopeKey) {
+      _activeScopeKey = scopeKey;
+      _selectedIndex = 0;
+      _visitedTabs
+        ..clear()
+        ..add(0);
+    }
     final safeIndex = _selectedIndex >= tabs.length ? 0 : _selectedIndex;
+    _visitedTabs.add(safeIndex);
 
     return Scaffold(
       appBar: AppBar(
@@ -198,15 +219,23 @@ class _RoleHomeShellState extends State<RoleHomeShell> {
           ),
           Expanded(
             child: KeyedSubtree(
-              key: ValueKey('ferme_${ferme.id}_${user.role.name}_$safeIndex'),
-              child: _buildTabBody(user.role, ferme, tabs, safeIndex, isOnline, authVm.isPreviewMode),
+              key: ValueKey(scopeKey),
+              child: IndexedStack(
+                index: safeIndex,
+                children: [
+                  for (var i = 0; i < tabs.length; i++)
+                    _visitedTabs.contains(i)
+                        ? _buildTabBody(user.role, ferme, tabs, i, isOnline, authVm.isPreviewMode)
+                        : const SizedBox.shrink(),
+                ],
+              ),
             ),
           ),
         ],
       ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: safeIndex,
-        onDestinationSelected: (i) => setState(() => _selectedIndex = i),
+        onDestinationSelected: _selectTab,
         destinations: [
           for (final t in tabs)
             NavigationDestination(icon: Icon(t.icon), label: t.label),
@@ -242,7 +271,7 @@ class _RoleHomeShellState extends State<RoleHomeShell> {
     if (role == UserRole.proprietaire && safeIndex == 0) {
       return OwnerDashboardTab(
         fermeNom: ferme.nom,
-        onNavigateTab: (index) => setState(() => _selectedIndex = index),
+        onNavigateTab: _selectTab,
       );
     }
     if (role == UserRole.proprietaire && safeIndex == 1) {
@@ -264,25 +293,25 @@ class _RoleHomeShellState extends State<RoleHomeShell> {
     }
     if (role == UserRole.agentTerrain && safeIndex == 1) {
       return AgentLotsTab(
-        onGoToReleve: () => setState(() => _selectedIndex = 0),
+        onGoToReleve: () => _selectTab(0),
       );
     }
     if (role == UserRole.agentTerrain && safeIndex == 2) {
       return AgentSyncTab(
         isOnline: isOnline,
         onSyncCompleted: onSyncDone,
-        onGoToReleve: () => setState(() => _selectedIndex = 0),
+        onGoToReleve: () => _selectTab(0),
       );
     }
     if (role == UserRole.chefElevage && safeIndex == 0) {
       return ChefDashboardTab(
         fermeNom: ferme.nom,
-        onNavigateTab: (index) => setState(() => _selectedIndex = index),
+        onNavigateTab: _selectTab,
       );
     }
     if (role == UserRole.chefElevage && safeIndex == 1) {
       return ChefLotsTab(
-        onNavigateTab: (index) => setState(() => _selectedIndex = index),
+        onNavigateTab: _selectTab,
       );
     }
     if (role == UserRole.chefElevage && safeIndex == 2) {
@@ -301,8 +330,8 @@ class _RoleHomeShellState extends State<RoleHomeShell> {
     }
     if (role == UserRole.commercial && safeIndex == 1) {
       return CommercialClientsTab(
-        onGoToVentes: () => setState(() => _selectedIndex = 0),
-        onGoToCreances: () => setState(() => _selectedIndex = 2),
+        onGoToVentes: () => _selectTab(0),
+        onGoToCreances: () => _selectTab(2),
       );
     }
     if (role == UserRole.commercial && safeIndex == 2) {
@@ -310,7 +339,7 @@ class _RoleHomeShellState extends State<RoleHomeShell> {
     }
     if (role == UserRole.commercial && safeIndex == 3) {
       return CommercialStockOeufsTab(
-        onGoToVentes: () => setState(() => _selectedIndex = 0),
+        onGoToVentes: () => _selectTab(0),
       );
     }
 

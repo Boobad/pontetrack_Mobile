@@ -24,6 +24,7 @@ class AgentLotsTab extends StatefulWidget {
 
 class _AgentLotsTabState extends State<AgentLotsTab> {
   bool _isLoading = false;
+  bool _hasLoadedOnce = false;
   String? _error;
 
   final List<_PoulaillerAgentData> _poulaillers = [
@@ -72,32 +73,36 @@ class _AgentLotsTabState extends State<AgentLotsTab> {
     if (fermeId == null) return;
 
     setState(() {
-      _isLoading = true;
+      if (!_hasLoadedOnce) _isLoading = true;
       _error = null;
     });
 
     try {
       final repo = context.read<ElevageRepository>();
-      final lots = await repo.listLots(fermeId, actifsSeulement: true);
       final today = todayIsoDate();
+
+      final results = await Future.wait<dynamic>([
+        repo.listLots(fermeId, actifsSeulement: true),
+        repo.listReleves(fermeId, debut: today, fin: today).catchError((_) => <ReleveModel>[]),
+        repo.getLocalReleves(fermeId),
+      ]);
+      final lots = results[0] as List<LotModel>;
+      final serverReleves = results[1] as List<ReleveModel>;
+      final localReleves = results[2] as List<OfflineReleveRecord>;
 
       final toursByLot = <int, Set<String>>{};
       final alvByLot = <int, int>{};
       final seenUuids = <String>{};
 
-      try {
-        final serverReleves = await repo.listReleves(fermeId, debut: today, fin: today);
-        for (final r in serverReleves) {
-          seenUuids.add(r.clientUuid);
-          final p = extractPassageFromComment(r.commentaire);
-          if (p != null) {
-            toursByLot.putIfAbsent(r.lotId, () => <String>{}).add(p);
-          }
-          alvByLot[r.lotId] = (alvByLot[r.lotId] ?? 0) + r.alveolesComm;
+      for (final r in serverReleves) {
+        seenUuids.add(r.clientUuid);
+        final p = extractPassageFromComment(r.commentaire);
+        if (p != null) {
+          toursByLot.putIfAbsent(r.lotId, () => <String>{}).add(p);
         }
-      } catch (_) {}
+        alvByLot[r.lotId] = (alvByLot[r.lotId] ?? 0) + r.alveolesComm;
+      }
 
-      final localReleves = await repo.getLocalReleves(fermeId);
       for (final r in localReleves) {
         if (r.dateReleve != today || seenUuids.contains(r.clientUuid)) continue;
         final p = extractPassageFromComment(r.commentaire);
@@ -137,6 +142,7 @@ class _AgentLotsTabState extends State<AgentLotsTab> {
         _poulaillers
           ..clear()
           ..addAll(mapped);
+        _hasLoadedOnce = true;
         _isLoading = false;
       });
     } on ApiFailure catch (e) {

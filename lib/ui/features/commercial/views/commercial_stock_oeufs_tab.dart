@@ -23,6 +23,7 @@ class CommercialStockOeufsTab extends StatefulWidget {
 
 class _CommercialStockOeufsTabState extends State<CommercialStockOeufsTab> {
   bool _isLoading = false;
+  bool _hasLoadedOnce = false;
   String? _error;
 
   int _alveolesDispo = 148; // 148 alvéoles (4 440 œufs)
@@ -76,7 +77,7 @@ class _CommercialStockOeufsTabState extends State<CommercialStockOeufsTab> {
     if (fermeId == null) return;
 
     setState(() {
-      _isLoading = true;
+      if (!_hasLoadedOnce) _isLoading = true;
       _error = null;
     });
 
@@ -125,6 +126,7 @@ class _CommercialStockOeufsTabState extends State<CommercialStockOeufsTab> {
               );
             }),
           );
+        _hasLoadedOnce = true;
         _isLoading = false;
       });
     } on ApiFailure catch (e) {

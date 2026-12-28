@@ -33,6 +33,7 @@ class _ChefRelevesTabState extends State<ChefRelevesTab> {
   ];
 
   bool _isLoading = false;
+  bool _hasLoadedOnce = false;
   String? _error;
   List<LotModel> _activeLots = const [];
   String _lotFilter = 'Tous';
@@ -51,13 +52,20 @@ class _ChefRelevesTabState extends State<ChefRelevesTab> {
     if (fermeId == null) return;
 
     setState(() {
-      _isLoading = true;
+      if (!_hasLoadedOnce) _isLoading = true;
       _error = null;
     });
 
     try {
       final repo = context.read<ElevageRepository>();
-      final lots = await repo.listLots(fermeId, actifsSeulement: true);
+      final results = await Future.wait<dynamic>([
+        repo.listLots(fermeId, actifsSeulement: true),
+        repo.getLocalReleves(fermeId),
+        repo.listReleves(fermeId),
+      ]);
+      final lots = results[0] as List<LotModel>;
+      final localRecords = results[1] as List<OfflineReleveRecord>;
+      final serverReleves = results[2] as List<ReleveModel>;
       final lotById = {for (final l in lots) l.id: l};
       final today = todayIsoDate();
 
@@ -65,7 +73,6 @@ class _ChefRelevesTabState extends State<ChefRelevesTab> {
       final seenUuids = <String>{};
 
       // 1. Relevés locaux encore en attente de synchronisation
-      final localRecords = await repo.getLocalReleves(fermeId);
       for (final r in localRecords) {
         if (r.isSynced) continue;
         seenUuids.add(r.clientUuid);
@@ -96,7 +103,6 @@ class _ChefRelevesTabState extends State<ChefRelevesTab> {
       }
 
       // 2. Relevés serveur (30 derniers jours)
-      final serverReleves = await repo.listReleves(fermeId);
       for (final r in serverReleves) {
         if (seenUuids.contains(r.clientUuid)) continue;
         final lot = lotById[r.lotId];
@@ -138,6 +144,7 @@ class _ChefRelevesTabState extends State<ChefRelevesTab> {
         _releves
           ..clear()
           ..addAll(entries);
+        _hasLoadedOnce = true;
         _isLoading = false;
       });
     } on ApiFailure catch (e) {
@@ -788,7 +795,7 @@ class _ChefRelevesTabState extends State<ChefRelevesTab> {
                                   widget.onReleveSavedLocally();
                                   if (!ctx.mounted) return;
                                   Navigator.pop(ctx);
-                                  await _loadRealData();
+                                  _loadRealData();
                                 } on ApiFailure catch (e) {
                                   if (!ctx.mounted) return;
                                   setModalState(() => saving = false);

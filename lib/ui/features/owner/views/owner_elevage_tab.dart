@@ -21,6 +21,7 @@ class _OwnerElevageTabState extends State<OwnerElevageTab> {
   int _subTabIndex = 0; // 0: Lots, 1: Bâtiments, 2: Relevés
   String _lotFilter = 'Actifs';
   bool _isLoading = false;
+  bool _hasLoadedOnce = false;
   String? _error;
 
   List<SoucheModel> _souches = const [
@@ -195,7 +196,7 @@ class _OwnerElevageTabState extends State<OwnerElevageTab> {
     if (fermeId == null) return;
 
     setState(() {
-      _isLoading = true;
+      if (!_hasLoadedOnce) _isLoading = true;
       _error = null;
     });
 
@@ -292,6 +293,7 @@ class _OwnerElevageTabState extends State<OwnerElevageTab> {
               ),
             ),
           );
+        _hasLoadedOnce = true;
         _isLoading = false;
       });
     } on ApiFailure catch (e) {
@@ -879,7 +881,7 @@ class _OwnerElevageTabState extends State<OwnerElevageTab> {
                     Navigator.pop(ctx);
                     try {
                       await context.read<ElevageRepository>().updatePhaseLot(fermeId, lot.id, p);
-                      await _loadRealData();
+                      _loadRealData();
                       if (!mounted) return;
                       showSuccessPopup(
                         context,
@@ -942,7 +944,7 @@ class _OwnerElevageTabState extends State<OwnerElevageTab> {
               if (fermeId == null) return;
               try {
                 await context.read<ElevageRepository>().cloturerLot(fermeId, lot.id);
-                await _loadRealData();
+                _loadRealData();
                 if (!mounted) return;
                 showSuccessPopup(
                   context,
@@ -1183,7 +1185,7 @@ class _OwnerElevageTabState extends State<OwnerElevageTab> {
                                       );
                                   if (!ctx.mounted) return;
                                   Navigator.pop(ctx);
-                                  await _loadRealData();
+                                  _loadRealData();
                                 } on ApiFailure catch (e) {
                                   if (!ctx.mounted) return;
                                   setModalState(() => saving = false);
@@ -1300,7 +1302,7 @@ class _OwnerElevageTabState extends State<OwnerElevageTab> {
                   quantite: submission.quantite,
                   nouveauCodeLot: submission.nouveauCodeLot,
                 );
-            await _loadRealData();
+            _loadRealData();
           } on ApiFailure catch (e) {
             return e.message;
           }
@@ -1388,7 +1390,7 @@ class _OwnerElevageTabState extends State<OwnerElevageTab> {
                                 );
                             if (!ctx.mounted) return;
                             Navigator.pop(ctx);
-                            await _loadRealData();
+                            _loadRealData();
                           } on ApiFailure catch (e) {
                             if (!ctx.mounted) return;
                             setModalState(() => saving = false);
@@ -1570,7 +1572,7 @@ class _OwnerElevageTabState extends State<OwnerElevageTab> {
                               );
                           if (!ctx.mounted) return;
                           Navigator.pop(ctx);
-                          await _loadRealData();
+                          _loadRealData();
                         } on ApiFailure catch (e) {
                           if (!mounted) return;
                           ScaffoldMessenger.of(context).showSnackBar(

@@ -22,6 +22,7 @@ class CommercialVentesTab extends StatefulWidget {
 class _CommercialVentesTabState extends State<CommercialVentesTab> {
   int _prixAlveole = 2500;
   bool _isLoading = false;
+  bool _hasLoadedOnce = false;
   String? _error;
 
   List<ClientModel> _realClients = const [];
@@ -131,7 +132,7 @@ class _CommercialVentesTabState extends State<CommercialVentesTab> {
     if (fermeId == null) return;
 
     setState(() {
-      _isLoading = true;
+      if (!_hasLoadedOnce) _isLoading = true;
       _error = null;
     });
 
@@ -190,6 +191,7 @@ class _CommercialVentesTabState extends State<CommercialVentesTab> {
         _ventes
           ..clear()
           ..addAll(mapped);
+        _hasLoadedOnce = true;
         _isLoading = false;
       });
     } on ApiFailure catch (e) {
@@ -603,7 +605,7 @@ class _CommercialVentesTabState extends State<CommercialVentesTab> {
                                     facNum = created.numeroFacture;
                                     if (!ctx.mounted) return;
                                     Navigator.pop(ctx);
-                                    await _loadRealData();
+                                    _loadRealData();
                                   } on ApiFailure catch (e) {
                                     if (!ctx.mounted) return;
                                     setModalState(() => saving = false);
@@ -759,7 +761,7 @@ class _CommercialVentesTabState extends State<CommercialVentesTab> {
                               );
                           if (!ctx.mounted) return;
                           Navigator.pop(ctx);
-                          await _loadRealData();
+                          _loadRealData();
                         } on ApiFailure catch (e) {
                           if (!mounted) return;
                           ScaffoldMessenger.of(context).showSnackBar(
@@ -849,7 +851,7 @@ class _CommercialVentesTabState extends State<CommercialVentesTab> {
         if (fermeId == null) return;
         try {
           await context.read<VenteRepository>().annulerVente(fermeId, vente.rawId, motif: motif);
-          await _loadRealData();
+          _loadRealData();
         } on ApiFailure catch (e) {
           if (!mounted) return;
           ScaffoldMessenger.of(context).showSnackBar(

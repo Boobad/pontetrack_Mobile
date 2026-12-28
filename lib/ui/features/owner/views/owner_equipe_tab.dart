@@ -26,6 +26,7 @@ class _OwnerEquipeTabState extends State<OwnerEquipeTab> {
   final TextEditingController _searchCtrl = TextEditingController();
   String _searchQuery = '';
   bool _isLoading = false;
+  bool _hasLoadedOnce = false;
   String? _error;
 
   final List<_MockEmploye> _employes = [
@@ -137,7 +138,7 @@ class _OwnerEquipeTabState extends State<OwnerEquipeTab> {
     if (fermeId == null) return;
 
     setState(() {
-      _isLoading = true;
+      if (!_hasLoadedOnce) _isLoading = true;
       _error = null;
     });
 
@@ -177,6 +178,7 @@ class _OwnerEquipeTabState extends State<OwnerEquipeTab> {
         _audits
           ..clear()
           ..addAll(audits.map(_mapAuditEntry));
+        _hasLoadedOnce = true;
         _isLoading = false;
       });
     } on ApiFailure catch (e) {
@@ -1005,7 +1007,7 @@ class _OwnerEquipeTabState extends State<OwnerEquipeTab> {
                             );
                         if (!ctx.mounted) return;
                         Navigator.pop(ctx);
-                        await _loadRealData();
+                        _loadRealData();
                       } on ApiFailure catch (e) {
                         if (!mounted) return;
                         ScaffoldMessenger.of(context).showSnackBar(
@@ -1136,7 +1138,7 @@ class _OwnerEquipeTabState extends State<OwnerEquipeTab> {
                           );
                       if (!ctx.mounted) return;
                       Navigator.pop(ctx);
-                      await _loadRealData();
+                      _loadRealData();
                     } on ApiFailure catch (e) {
                       if (!mounted) return;
                       ScaffoldMessenger.of(context).showSnackBar(
@@ -1211,7 +1213,7 @@ class _OwnerEquipeTabState extends State<OwnerEquipeTab> {
                         emp.id,
                         actif: nextActif,
                       );
-                  await _loadRealData();
+                  _loadRealData();
                 } on ApiFailure catch (e) {
                   if (!mounted) return;
                   ScaffoldMessenger.of(context).showSnackBar(

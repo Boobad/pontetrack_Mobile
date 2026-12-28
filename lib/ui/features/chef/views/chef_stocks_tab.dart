@@ -20,6 +20,7 @@ class _ChefStocksTabState extends State<ChefStocksTab> {
   int _subTabIndex = 0; // 0: Aliments, 1: Œufs & Prix
   String _alimentFilter = 'Tous'; // Tous | Aliments prêts | Matières premières
   bool _isLoading = false;
+  bool _hasLoadedOnce = false;
   String? _error;
 
   // Stocks d'aliments prêts & matières premières
@@ -142,7 +143,7 @@ class _ChefStocksTabState extends State<ChefStocksTab> {
     if (fermeId == null) return;
 
     setState(() {
-      _isLoading = true;
+      if (!_hasLoadedOnce) _isLoading = true;
       _error = null;
     });
 
@@ -155,16 +156,6 @@ class _ChefStocksTabState extends State<ChefStocksTab> {
 
       final aliments = results[0] as List<StockAlimentModel>;
       final oeufs = results[1] as List<StockOeufModel>;
-
-      // Récupérer quelques mouvements récents sur les 3 premiers stocks d'aliments
-      final allMoves = <MouvementAlimentModel>[];
-      for (final a in aliments.take(4)) {
-        try {
-          final mv = await repo.listMouvementsAliment(fermeId, a.id);
-          allMoves.addAll(mv);
-        } catch (_) {}
-      }
-      allMoves.sort((a, b) => (b.dateMouvement ?? '').compareTo(a.dateMouvement ?? ''));
 
       final comm = oeufs.where((e) => e.categorie == 'COMMERCIALISABLE').firstOrNull;
       final petits = oeufs.where((e) => e.categorie == 'PETIT_HORS_CALIBRE').firstOrNull;
@@ -190,21 +181,6 @@ class _ChefStocksTabState extends State<ChefStocksTab> {
             ),
           );
 
-        _mouvements
-          ..clear()
-          ..addAll(
-            allMoves.take(12).map((m) {
-              final sign = m.isEntree ? '+' : '-';
-              return _StockMouvement(
-                libelle: (m.motif != null && m.motif!.isNotEmpty) ? m.motif! : m.type.replaceAll('_', ' '),
-                detail: m.typeAliment,
-                deltaLabel: '$sign${m.quantiteKg.abs().toStringAsFixed(0)} kg',
-                dateLabel: formatInstantShortFr(m.dateMouvement),
-                isEntree: m.isEntree,
-              );
-            }),
-          );
-
         _oeufsCommercialisables = comm?.quantiteUnites ?? 0;
         _oeufsPetits = petits?.quantiteUnites ?? 0;
         _oeufsSales = sales?.quantiteUnites ?? 0;
@@ -212,8 +188,42 @@ class _ChefStocksTabState extends State<ChefStocksTab> {
         if (comm != null && comm.prixAlveole30 > 0) {
           _prixAlveole = comm.prixAlveole30.round();
         }
+        _hasLoadedOnce = true;
         _isLoading = false;
       });
+
+      // Charge les mouvements récents en parallèle sans bloquer l'affichage des stocks
+      if (aliments.isNotEmpty) {
+        Future.wait(
+          aliments.take(4).map(
+                (a) => repo
+                    .listMouvementsAliment(fermeId, a.id)
+                    .catchError((_) => <MouvementAlimentModel>[]),
+              ),
+        ).then((lists) {
+          if (!mounted) return;
+          final allMoves = lists.expand((x) => x).toList()
+            ..sort((a, b) => (b.dateMouvement ?? '').compareTo(a.dateMouvement ?? ''));
+          setState(() {
+            _mouvements
+              ..clear()
+              ..addAll(
+                allMoves.take(12).map((m) {
+                  final sign = m.isEntree ? '+' : '-';
+                  return _StockMouvement(
+                    libelle: (m.motif != null && m.motif!.isNotEmpty)
+                        ? m.motif!
+                        : m.type.replaceAll('_', ' '),
+                    detail: m.typeAliment,
+                    deltaLabel: '$sign${m.quantiteKg.abs().toStringAsFixed(0)} kg',
+                    dateLabel: formatInstantShortFr(m.dateMouvement),
+                    isEntree: m.isEntree,
+                  );
+                }),
+              );
+          });
+        }).catchError((_) {});
+      }
     } on ApiFailure catch (e) {
       if (!mounted) return;
       setState(() {
@@ -748,7 +758,7 @@ class _ChefStocksTabState extends State<ChefStocksTab> {
                                         );
                                     if (!ctx.mounted) return;
                                     Navigator.pop(ctx);
-                                    await _loadRealData();
+                                    _loadRealData();
                                   } on ApiFailure catch (e) {
                                     if (!mounted) return;
                                     ScaffoldMessenger.of(context).showSnackBar(
@@ -891,7 +901,7 @@ class _ChefStocksTabState extends State<ChefStocksTab> {
                             );
                         if (!ctx.mounted) return;
                         Navigator.pop(ctx);
-                        await _loadRealData();
+                        _loadRealData();
                       } on ApiFailure catch (e) {
                         if (!mounted) return;
                         ScaffoldMessenger.of(context).showSnackBar(
@@ -1058,7 +1068,7 @@ class _ChefStocksTabState extends State<ChefStocksTab> {
                               );
                           if (!ctx.mounted) return;
                           Navigator.pop(ctx);
-                          await _loadRealData();
+                          _loadRealData();
                         } on ApiFailure catch (e) {
                           if (!mounted) return;
                           ScaffoldMessenger.of(context).showSnackBar(
@@ -1248,7 +1258,7 @@ class _ChefStocksTabState extends State<ChefStocksTab> {
                               );
                           if (!ctx.mounted) return;
                           Navigator.pop(ctx);
-                          await _loadRealData();
+                          _loadRealData();
                         } on ApiFailure catch (e) {
                           if (!mounted) return;
                           ScaffoldMessenger.of(context).showSnackBar(
@@ -1356,7 +1366,7 @@ class _ChefStocksTabState extends State<ChefStocksTab> {
                             );
                         if (!ctx.mounted) return;
                         Navigator.pop(ctx);
-                        await _loadRealData();
+                        _loadRealData();
                       } on ApiFailure catch (e) {
                         if (!mounted) return;
                         ScaffoldMessenger.of(context).showSnackBar(
@@ -1496,7 +1506,7 @@ class _ChefStocksTabState extends State<ChefStocksTab> {
                               );
                           if (!ctx.mounted) return;
                           Navigator.pop(ctx);
-                          await _loadRealData();
+                          _loadRealData();
                         } on ApiFailure catch (e) {
                           if (!mounted) return;
                           ScaffoldMessenger.of(context).showSnackBar(

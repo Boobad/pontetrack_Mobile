@@ -30,6 +30,7 @@ class _CommercialClientsTabState extends State<CommercialClientsTab> {
   String _searchQuery = '';
   String _categoryFilter = 'Tous'; // Tous | Grossistes | Revendeurs | Particuliers | Débiteurs | Archivés
   bool _isLoading = false;
+  bool _hasLoadedOnce = false;
   String? _error;
 
   final List<_ClientModel> _clients = [
@@ -132,7 +133,7 @@ class _CommercialClientsTabState extends State<CommercialClientsTab> {
     if (fermeId == null) return;
 
     setState(() {
-      _isLoading = true;
+      if (!_hasLoadedOnce) _isLoading = true;
       _error = null;
     });
 
@@ -182,6 +183,7 @@ class _CommercialClientsTabState extends State<CommercialClientsTab> {
               ),
             ),
           );
+        _hasLoadedOnce = true;
         _isLoading = false;
       });
     } on ApiFailure catch (e) {
@@ -431,7 +433,7 @@ class _CommercialClientsTabState extends State<CommercialClientsTab> {
                             }
                             if (!ctx.mounted) return;
                             Navigator.pop(ctx);
-                            await _loadRealData();
+                            _loadRealData();
                           } on ApiFailure catch (e) {
                             if (!mounted) return;
                             ScaffoldMessenger.of(context).showSnackBar(
@@ -484,7 +486,7 @@ class _CommercialClientsTabState extends State<CommercialClientsTab> {
               client.rawId,
               actif: !client.actif,
             );
-        await _loadRealData();
+        _loadRealData();
       } on ApiFailure catch (e) {
         if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(

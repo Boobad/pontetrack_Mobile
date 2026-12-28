@@ -24,6 +24,7 @@ class _ChefSanteTabState extends State<ChefSanteTab> {
   String _acteFilter = 'Tous'; // Tous | À faire | Réalisés | Annulés
   bool _onlyUnreadAlerts = false;
   bool _isLoading = false;
+  bool _hasLoadedOnce = false;
   String? _error;
 
   List<LotModel> _activeLots = const [];
@@ -174,7 +175,7 @@ class _ChefSanteTabState extends State<ChefSanteTab> {
     if (fermeId == null) return;
 
     setState(() {
-      _isLoading = true;
+      if (!_hasLoadedOnce) _isLoading = true;
       _error = null;
     });
 
@@ -274,6 +275,7 @@ class _ChefSanteTabState extends State<ChefSanteTab> {
         _alertes
           ..clear()
           ..addAll(mappedAlertes);
+        _hasLoadedOnce = true;
         _isLoading = false;
       });
     } on ApiFailure catch (e) {
@@ -602,7 +604,7 @@ class _ChefSanteTabState extends State<ChefSanteTab> {
                                       );
                                   if (!ctx.mounted) return;
                                   Navigator.pop(ctx);
-                                  await _loadRealData();
+                                  _loadRealData();
                                 } on ApiFailure catch (e) {
                                   if (!ctx.mounted) return;
                                   setModalState(() => saving = false);
@@ -761,7 +763,7 @@ class _ChefSanteTabState extends State<ChefSanteTab> {
                                       );
                                   if (!ctx.mounted) return;
                                   Navigator.pop(ctx);
-                                  await _loadRealData();
+                                  _loadRealData();
                                 } on ApiFailure catch (e) {
                                   if (!ctx.mounted) return;
                                   setModalState(() => saving = false);
@@ -850,7 +852,7 @@ class _ChefSanteTabState extends State<ChefSanteTab> {
         if (fermeId == null) return;
         try {
           await context.read<SanteRepository>().annuler(fermeId, acte.rawId);
-          await _loadRealData();
+          _loadRealData();
         } on ApiFailure catch (e) {
           if (!mounted) return;
           ScaffoldMessenger.of(context).showSnackBar(
@@ -948,7 +950,7 @@ class _ChefSanteTabState extends State<ChefSanteTab> {
                         await context.read<SanteRepository>().marquerAlerteLue(fermeId, alerte.rawId);
                         if (!ctx.mounted) return;
                         Navigator.pop(ctx);
-                        await _loadRealData();
+                        _loadRealData();
                       } on ApiFailure catch (e) {
                         if (!mounted) return;
                         ScaffoldMessenger.of(context).showSnackBar(
@@ -1000,7 +1002,7 @@ class _ChefSanteTabState extends State<ChefSanteTab> {
     if (fermeId == null) return;
     try {
       final nb = await context.read<SanteRepository>().verifierRappels(fermeId);
-      await _loadRealData();
+      _loadRealData();
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(

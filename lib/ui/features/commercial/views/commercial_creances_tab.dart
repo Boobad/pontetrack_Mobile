@@ -21,6 +21,7 @@ class CommercialCreancesTab extends StatefulWidget {
 class _CommercialCreancesTabState extends State<CommercialCreancesTab> {
   String _filter = 'Toutes'; // Toutes | En retard | Partielles | Soldées
   bool _isLoading = false;
+  bool _hasLoadedOnce = false;
   String? _error;
 
   final List<_CreanceItem> _creances = [
@@ -99,7 +100,7 @@ class _CommercialCreancesTabState extends State<CommercialCreancesTab> {
     if (fermeId == null) return;
 
     setState(() {
-      _isLoading = true;
+      if (!_hasLoadedOnce) _isLoading = true;
       _error = null;
     });
 
@@ -166,6 +167,7 @@ class _CommercialCreancesTabState extends State<CommercialCreancesTab> {
         _encaissements
           ..clear()
           ..addAll(logs.take(15).map((e) => e.log));
+        _hasLoadedOnce = true;
         _isLoading = false;
       });
     } on ApiFailure catch (e) {
@@ -379,7 +381,7 @@ class _CommercialCreancesTabState extends State<CommercialCreancesTab> {
                                 );
                             if (!ctx.mounted) return;
                             Navigator.pop(ctx);
-                            await _loadRealData();
+                            _loadRealData();
                           } on ApiFailure catch (e) {
                             if (!mounted) return;
                             ScaffoldMessenger.of(context).showSnackBar(
