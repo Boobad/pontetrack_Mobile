@@ -3,7 +3,9 @@ import 'package:provider/provider.dart';
 import 'core/theme/app_theme.dart';
 import 'data/repositories/auth_repository.dart';
 import 'data/repositories/charge_repository.dart';
+import 'data/repositories/dashboard_repository.dart';
 import 'data/repositories/elevage_repository.dart';
+import 'data/repositories/employe_repository.dart';
 import 'data/repositories/sante_repository.dart';
 import 'data/repositories/stock_repository.dart';
 import 'data/repositories/vente_repository.dart';
@@ -43,6 +45,8 @@ void main() {
   final stockRepository = StockRepository(apiClient: apiClient);
   final venteRepository = VenteRepository(apiClient: apiClient);
   final chargeRepository = ChargeRepository(apiClient: apiClient);
+  final dashboardRepository = DashboardRepository(apiClient: apiClient);
+  final employeRepository = EmployeRepository(apiClient: apiClient);
   authViewModel = AuthViewModel(authRepository: authRepository)..initialize();
 
   runApp(
@@ -57,6 +61,8 @@ void main() {
         Provider<StockRepository>.value(value: stockRepository),
         Provider<VenteRepository>.value(value: venteRepository),
         Provider<ChargeRepository>.value(value: chargeRepository),
+        Provider<DashboardRepository>.value(value: dashboardRepository),
+        Provider<EmployeRepository>.value(value: employeRepository),
         ChangeNotifierProvider<ConnectivityService>.value(value: connectivity),
         ChangeNotifierProvider<AuthViewModel>.value(value: authViewModel),
       ],

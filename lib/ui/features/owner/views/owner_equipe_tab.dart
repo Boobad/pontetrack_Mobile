@@ -1,6 +1,12 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/success_popup.dart';
+import '../../../../data/repositories/employe_repository.dart';
+import '../../../../data/services/api_client.dart';
+import '../../../../domain/models/dashboard_equipe_models.dart';
+import '../../../../domain/models/sante_stocks_models.dart';
+import '../../auth/view_models/auth_view_model.dart';
 
 /// Page 5 du Propriétaire : Mon Équipe & Historique de la ferme.
 /// Design moderne, chaleureux et aéré : bandeau héro dégradé avec répartition par rôle,
@@ -19,9 +25,12 @@ class _OwnerEquipeTabState extends State<OwnerEquipeTab> {
   String _auditFilter = 'Tout';
   final TextEditingController _searchCtrl = TextEditingController();
   String _searchQuery = '';
+  bool _isLoading = false;
+  String? _error;
 
   final List<_MockEmploye> _employes = [
     _MockEmploye(
+      id: 1,
       nom: 'Traoré',
       prenom: 'Moussa',
       email: 'moussa.chef@fermesoleil.com',
@@ -31,6 +40,7 @@ class _OwnerEquipeTabState extends State<OwnerEquipeTab> {
       lastLogin: 'Aujourd\'hui à 08:14',
     ),
     _MockEmploye(
+      id: 2,
       nom: 'Diallo',
       prenom: 'Awa',
       email: 'awa.terrain@fermesoleil.com',
@@ -40,6 +50,7 @@ class _OwnerEquipeTabState extends State<OwnerEquipeTab> {
       lastLogin: 'Aujourd\'hui à 07:45',
     ),
     _MockEmploye(
+      id: 3,
       nom: 'Yao',
       prenom: 'Konan',
       email: 'konan.terrain@fermesoleil.com',
@@ -49,6 +60,7 @@ class _OwnerEquipeTabState extends State<OwnerEquipeTab> {
       lastLogin: 'Hier à 17:20',
     ),
     _MockEmploye(
+      id: 4,
       nom: 'Bamba',
       prenom: 'Fatou',
       email: 'fatou.vente@fermesoleil.com',
@@ -58,6 +70,7 @@ class _OwnerEquipeTabState extends State<OwnerEquipeTab> {
       lastLogin: 'Aujourd\'hui à 10:05',
     ),
     _MockEmploye(
+      id: 5,
       nom: 'Coulibaly',
       prenom: 'Ibrahim',
       email: 'ibrahim.ancien@fermesoleil.com',
@@ -112,6 +125,139 @@ class _OwnerEquipeTabState extends State<OwnerEquipeTab> {
   ];
 
   @override
+  void initState() {
+    super.initState();
+    Future.microtask(_loadRealData);
+  }
+
+  Future<void> _loadRealData() async {
+    final authVm = context.read<AuthViewModel>();
+    if (authVm.isPreviewMode) return;
+    final fermeId = authVm.activeFerme?.id;
+    if (fermeId == null) return;
+
+    setState(() {
+      _isLoading = true;
+      _error = null;
+    });
+
+    try {
+      final repo = context.read<EmployeRepository>();
+      final results = await Future.wait<dynamic>([
+        repo.listEmployes(fermeId),
+        repo.getAuditFerme(fermeId, size: 40).catchError((_) => <JournalAuditModel>[]),
+      ]);
+
+      final employes = results[0] as List<EmployeModel>;
+      final audits = results[1] as List<JournalAuditModel>;
+
+      if (!mounted) return;
+      setState(() {
+        _employes
+          ..clear()
+          ..addAll(
+            employes.map(
+              (e) => _MockEmploye(
+                id: e.id,
+                nom: e.nom,
+                prenom: e.prenom,
+                email: e.email,
+                telephone: (e.telephone != null && e.telephone!.isNotEmpty)
+                    ? e.telephone!
+                    : 'Non renseigné',
+                role: e.role,
+                actif: e.actif && e.affectationActive,
+                lastLogin: e.lastLoginAt != null
+                    ? formatInstantShortFr(e.lastLoginAt)
+                    : 'Jamais connecté',
+              ),
+            ),
+          );
+
+        _audits
+          ..clear()
+          ..addAll(audits.map(_mapAuditEntry));
+        _isLoading = false;
+      });
+    } on ApiFailure catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _isLoading = false;
+        _error = e.message;
+      });
+    }
+  }
+
+  _MockAuditEntry _mapAuditEntry(JournalAuditModel a) {
+    final action = a.action.toUpperCase();
+    if (action.contains('PRIX') || action.contains('STOCK') || action.contains('MELANGE')) {
+      return _MockAuditEntry(
+        titre: switch (action) {
+          'PRIX_OEUF_MODIFIE' => 'Prix de l\'alvéole modifié',
+          'MELANGE_ALIMENT_FABRIQUE' => 'Mélange maison fabriqué',
+          'STOCK_ALIMENT_AJUSTE' => 'Correction stock aliment',
+          'STOCK_OEUF_AJUSTE' => 'Ajustement stock œufs',
+          _ => a.action.replaceAll('_', ' '),
+        },
+        categorie: 'Stocks & Prix',
+        auteur: a.utilisateurEmail ?? 'Système',
+        date: formatInstantShortFr(a.dateAction),
+        ancienneValeur: a.ancienneValeur ?? '—',
+        nouvelleValeur: a.nouvelleValeur ?? '—',
+        color: AppTheme.primaryGreen,
+        icon: action.contains('MELANGE') ? Icons.blender_rounded : Icons.sell_rounded,
+      );
+    }
+    if (action.contains('VENTE') || action.contains('CHARGE')) {
+      return _MockAuditEntry(
+        titre: action.contains('ANNULE')
+            ? 'Vente annulée'
+            : (action.contains('CHARGE') ? 'Dépense supprimée' : a.action.replaceAll('_', ' ')),
+        categorie: 'Ventes',
+        auteur: a.utilisateurEmail ?? 'Système',
+        date: formatInstantShortFr(a.dateAction),
+        ancienneValeur: a.ancienneValeur ?? '—',
+        nouvelleValeur: a.nouvelleValeur ?? '—',
+        color: AppTheme.dangerRed,
+        icon: Icons.receipt_long_outlined,
+      );
+    }
+    if (action.contains('EMPLOYE')) {
+      return _MockAuditEntry(
+        titre: switch (action) {
+          'EMPLOYE_CREATED' => 'Nouvel employé ajouté',
+          'EMPLOYE_UPDATED' => 'Fiche employé modifiée',
+          'EMPLOYE_STATUS_CHANGED' => 'Statut employé modifié',
+          _ => a.action.replaceAll('_', ' '),
+        },
+        categorie: 'Équipe',
+        auteur: a.utilisateurEmail ?? 'Propriétaire',
+        date: formatInstantShortFr(a.dateAction),
+        ancienneValeur: a.ancienneValeur ?? '—',
+        nouvelleValeur: a.nouvelleValeur ?? '—',
+        color: AppTheme.infoBlue,
+        icon: Icons.groups_rounded,
+      );
+    }
+    return _MockAuditEntry(
+      titre: switch (action) {
+        'LOT_CREATED' => 'Nouvelle bande créée',
+        'LOT_PHASE_CHANGED' => 'Phase de ponte modifiée',
+        'LOT_TRANSFERT' => 'Transfert entre poulaillers',
+        'LOT_CLOTURE' => 'Lot clôturé',
+        _ => a.action.replaceAll('_', ' '),
+      },
+      categorie: 'Équipe',
+      auteur: a.utilisateurEmail ?? 'Équipe',
+      date: formatInstantShortFr(a.dateAction),
+      ancienneValeur: a.ancienneValeur ?? '—',
+      nouvelleValeur: a.nouvelleValeur ?? '—',
+      color: AppTheme.accentAmber,
+      icon: Icons.egg_outlined,
+    );
+  }
+
+  @override
   void dispose() {
     _searchCtrl.dispose();
     super.dispose();
@@ -150,8 +296,27 @@ class _OwnerEquipeTabState extends State<OwnerEquipeTab> {
           ),
         ),
         const Divider(height: 1),
+        if (_error != null)
+          Container(
+            width: double.infinity,
+            color: Colors.red.shade50,
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            child: Row(
+              children: [
+                const Icon(Icons.error_outline_rounded, color: AppTheme.dangerRed, size: 18),
+                const SizedBox(width: 8),
+                Expanded(child: Text(_error!, style: const TextStyle(fontSize: 12.5))),
+                TextButton(onPressed: _loadRealData, child: const Text('Réessayer')),
+              ],
+            ),
+          ),
         Expanded(
-          child: _subTabIndex == 0 ? _buildEmployesView() : _buildAuditView(),
+          child: _isLoading
+              ? const Center(child: CircularProgressIndicator())
+              : RefreshIndicator(
+                  onRefresh: _loadRealData,
+                  child: _subTabIndex == 0 ? _buildEmployesView() : _buildAuditView(),
+                ),
         ),
       ],
     );
@@ -340,7 +505,10 @@ class _OwnerEquipeTabState extends State<OwnerEquipeTab> {
   Widget _buildEmployeCard(_MockEmploye emp) {
     final roleColor = _roleColor(emp.role);
     final roleIcon = _roleIcon(emp.role);
-    final initials = '${emp.prenom[0]}${emp.nom[0]}'.toUpperCase();
+    final rawInitials =
+        '${emp.prenom.isNotEmpty ? emp.prenom[0] : ''}${emp.nom.isNotEmpty ? emp.nom[0] : ''}'
+            .toUpperCase();
+    final initials = rawInitials.isEmpty ? '?' : rawInitials;
 
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
@@ -777,48 +945,84 @@ class _OwnerEquipeTabState extends State<OwnerEquipeTab> {
                   controller: passCtrl,
                   decoration: const InputDecoration(
                     labelText: 'Mot de passe provisoire',
+                    helperText: 'Min. 10 car. : majuscule, minuscule, chiffre et caractère spécial',
                     prefixIcon: Icon(Icons.lock_outline_rounded),
                   ),
                 ),
                 const SizedBox(height: 18),
                 FilledButton.icon(
-                  onPressed: () {
-                    if (prenomCtrl.text.trim().isEmpty || nomCtrl.text.trim().isEmpty) return;
+                  onPressed: () async {
+                    final prenom = prenomCtrl.text.trim();
+                    final nom = nomCtrl.text.trim();
+                    if (prenom.isEmpty || nom.isEmpty) return;
                     final email = emailCtrl.text.trim().isEmpty
-                        ? '${prenomCtrl.text.trim().toLowerCase()}@fermesoleil.com'
+                        ? '${prenom.toLowerCase()}@fermesoleil.com'
                         : emailCtrl.text.trim();
-                    setState(() {
-                      _employes.insert(
-                        0,
-                        _MockEmploye(
-                          nom: nomCtrl.text.trim(),
-                          prenom: prenomCtrl.text.trim(),
-                          email: email,
-                          telephone: telCtrl.text.trim().isEmpty ? 'Non renseigné' : telCtrl.text.trim(),
-                          role: role,
-                          actif: true,
-                          lastLogin: 'Jamais connecté',
-                        ),
-                      );
-                      _audits.insert(
-                        0,
-                        _MockAuditEntry(
-                          titre: 'Nouvel employé ajouté',
-                          categorie: 'Équipe',
-                          auteur: 'Vous (Propriétaire)',
-                          date: 'À l\'instant',
-                          ancienneValeur: '—',
-                          nouvelleValeur: '${prenomCtrl.text.trim()} ${nomCtrl.text.trim()} (${_roleLabel(role)})',
-                          color: AppTheme.primaryGreen,
-                          icon: Icons.person_add_alt_1_rounded,
-                        ),
-                      );
-                    });
-                    Navigator.pop(ctx);
+
+                    final authVm = context.read<AuthViewModel>();
+                    if (authVm.isPreviewMode) {
+                      setState(() {
+                        _employes.insert(
+                          0,
+                          _MockEmploye(
+                            id: _employes.length + 10,
+                            nom: nom,
+                            prenom: prenom,
+                            email: email,
+                            telephone: telCtrl.text.trim().isEmpty ? 'Non renseigné' : telCtrl.text.trim(),
+                            role: role,
+                            actif: true,
+                            lastLogin: 'Jamais connecté',
+                          ),
+                        );
+                        _audits.insert(
+                          0,
+                          _MockAuditEntry(
+                            titre: 'Nouvel employé ajouté',
+                            categorie: 'Équipe',
+                            auteur: 'Vous (Propriétaire)',
+                            date: 'À l\'instant',
+                            ancienneValeur: '—',
+                            nouvelleValeur: '$prenom $nom (${_roleLabel(role)})',
+                            color: AppTheme.primaryGreen,
+                            icon: Icons.person_add_alt_1_rounded,
+                          ),
+                        );
+                      });
+                      Navigator.pop(ctx);
+                    } else {
+                      final fermeId = authVm.activeFerme?.id;
+                      if (fermeId == null) return;
+                      try {
+                        await context.read<EmployeRepository>().createEmploye(
+                              fermeId,
+                              nom: nom,
+                              prenom: prenom,
+                              email: email,
+                              telephone: telCtrl.text.trim(),
+                              motDePasse: passCtrl.text,
+                              role: role,
+                            );
+                        if (!ctx.mounted) return;
+                        Navigator.pop(ctx);
+                        await _loadRealData();
+                      } on ApiFailure catch (e) {
+                        if (!mounted) return;
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(e.message),
+                            backgroundColor: AppTheme.dangerRed,
+                            behavior: SnackBarBehavior.floating,
+                          ),
+                        );
+                        return;
+                      }
+                    }
+                    if (!mounted) return;
                     showSuccessPopup(
                       context,
                       title: 'Employé ajouté !',
-                      subtitle: '${prenomCtrl.text.trim()} ${nomCtrl.text.trim()}',
+                      subtitle: '$prenom $nom',
                       highlight: _roleLabel(role),
                       details: 'Compte créé avec accès isolé à cette ferme.',
                       icon: Icons.person_add_alt_1_rounded,
@@ -890,32 +1094,62 @@ class _OwnerEquipeTabState extends State<OwnerEquipeTab> {
               ),
               const SizedBox(height: 18),
               FilledButton(
-                onPressed: () {
-                  final oldRole = _roleLabel(emp.role);
-                  setState(() {
-                    emp.prenom = prenomCtrl.text.trim();
-                    emp.nom = nomCtrl.text.trim();
-                    emp.telephone = telCtrl.text.trim();
-                    emp.role = role;
-                    _audits.insert(
-                      0,
-                      _MockAuditEntry(
-                        titre: 'Fiche employé modifiée',
-                        categorie: 'Équipe',
-                        auteur: 'Vous (Propriétaire)',
-                        date: 'À l\'instant',
-                        ancienneValeur: '${emp.prenom} ${emp.nom} ($oldRole)',
-                        nouvelleValeur: '${emp.prenom} ${emp.nom} (${_roleLabel(role)})',
-                        color: AppTheme.infoBlue,
-                        icon: Icons.edit_rounded,
-                      ),
-                    );
-                  });
-                  Navigator.pop(ctx);
+                onPressed: () async {
+                  final prenom = prenomCtrl.text.trim();
+                  final nom = nomCtrl.text.trim();
+                  if (prenom.isEmpty || nom.isEmpty) return;
+
+                  final authVm = context.read<AuthViewModel>();
+                  if (authVm.isPreviewMode) {
+                    final oldRole = _roleLabel(emp.role);
+                    setState(() {
+                      emp.prenom = prenom;
+                      emp.nom = nom;
+                      emp.telephone = telCtrl.text.trim();
+                      emp.role = role;
+                      _audits.insert(
+                        0,
+                        _MockAuditEntry(
+                          titre: 'Fiche employé modifiée',
+                          categorie: 'Équipe',
+                          auteur: 'Vous (Propriétaire)',
+                          date: 'À l\'instant',
+                          ancienneValeur: '$prenom $nom ($oldRole)',
+                          nouvelleValeur: '$prenom $nom (${_roleLabel(role)})',
+                          color: AppTheme.infoBlue,
+                          icon: Icons.edit_rounded,
+                        ),
+                      );
+                    });
+                    Navigator.pop(ctx);
+                  } else {
+                    final fermeId = authVm.activeFerme?.id;
+                    if (fermeId == null) return;
+                    try {
+                      await context.read<EmployeRepository>().updateEmploye(
+                            fermeId,
+                            emp.id,
+                            nom: nom,
+                            prenom: prenom,
+                            telephone: telCtrl.text.trim(),
+                            role: role,
+                          );
+                      if (!ctx.mounted) return;
+                      Navigator.pop(ctx);
+                      await _loadRealData();
+                    } on ApiFailure catch (e) {
+                      if (!mounted) return;
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(content: Text(e.message), backgroundColor: AppTheme.dangerRed),
+                      );
+                      return;
+                    }
+                  }
+                  if (!mounted) return;
                   showSuccessPopup(
                     context,
                     title: 'Fiche mise à jour !',
-                    subtitle: '${emp.prenom} ${emp.nom}',
+                    subtitle: '$prenom $nom',
                     highlight: _roleLabel(role),
                     icon: Icons.edit_rounded,
                     color: AppTheme.infoBlue,
@@ -946,31 +1180,54 @@ class _OwnerEquipeTabState extends State<OwnerEquipeTab> {
             style: FilledButton.styleFrom(
               backgroundColor: emp.actif ? AppTheme.dangerRed : AppTheme.primaryGreen,
             ),
-            onPressed: () {
-              setState(() {
-                emp.actif = !emp.actif;
-                _audits.insert(
-                  0,
-                  _MockAuditEntry(
-                    titre: emp.actif ? 'Compte employé réactivé' : 'Compte employé désactivé',
-                    categorie: 'Équipe',
-                    auteur: 'Vous (Propriétaire)',
-                    date: 'À l\'instant',
-                    ancienneValeur: emp.actif ? 'Désactivé' : 'Actif',
-                    nouvelleValeur: '${emp.prenom} ${emp.nom} • ${emp.actif ? "Actif" : "Accès coupé"}',
-                    color: emp.actif ? AppTheme.primaryGreen : AppTheme.dangerRed,
-                    icon: emp.actif ? Icons.person_add_rounded : Icons.person_off_rounded,
-                  ),
-                );
-              });
+            onPressed: () async {
+              final nextActif = !emp.actif;
+              final authVm = context.read<AuthViewModel>();
               Navigator.pop(ctx);
+
+              if (authVm.isPreviewMode) {
+                setState(() {
+                  emp.actif = nextActif;
+                  _audits.insert(
+                    0,
+                    _MockAuditEntry(
+                      titre: nextActif ? 'Compte employé réactivé' : 'Compte employé désactivé',
+                      categorie: 'Équipe',
+                      auteur: 'Vous (Propriétaire)',
+                      date: 'À l\'instant',
+                      ancienneValeur: nextActif ? 'Désactivé' : 'Actif',
+                      nouvelleValeur: '${emp.prenom} ${emp.nom} • ${nextActif ? "Actif" : "Accès coupé"}',
+                      color: nextActif ? AppTheme.primaryGreen : AppTheme.dangerRed,
+                      icon: nextActif ? Icons.person_add_rounded : Icons.person_off_rounded,
+                    ),
+                  );
+                });
+              } else {
+                final fermeId = authVm.activeFerme?.id;
+                if (fermeId == null) return;
+                try {
+                  await context.read<EmployeRepository>().updateStatutEmploye(
+                        fermeId,
+                        emp.id,
+                        actif: nextActif,
+                      );
+                  await _loadRealData();
+                } on ApiFailure catch (e) {
+                  if (!mounted) return;
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text(e.message), backgroundColor: AppTheme.dangerRed),
+                  );
+                  return;
+                }
+              }
+              if (!mounted) return;
               showSuccessPopup(
                 context,
-                title: emp.actif ? 'Compte réactivé !' : 'Compte désactivé',
+                title: nextActif ? 'Compte réactivé !' : 'Compte désactivé',
                 subtitle: '${emp.prenom} ${emp.nom}',
-                highlight: emp.actif ? 'Accès rétabli ✓' : 'Accès coupé immédiatement',
-                icon: emp.actif ? Icons.person_add_rounded : Icons.person_off_rounded,
-                color: emp.actif ? AppTheme.primaryGreen : AppTheme.dangerRed,
+                highlight: nextActif ? 'Accès rétabli ✓' : 'Accès coupé immédiatement',
+                icon: nextActif ? Icons.person_add_rounded : Icons.person_off_rounded,
+                color: nextActif ? AppTheme.primaryGreen : AppTheme.dangerRed,
               );
             },
             child: Text(emp.actif ? 'Désactiver' : 'Réactiver'),
@@ -1085,6 +1342,7 @@ class _HeroRoleCount extends StatelessWidget {
 
 class _MockEmploye {
   _MockEmploye({
+    required this.id,
     required this.nom,
     required this.prenom,
     required this.email,
@@ -1094,6 +1352,7 @@ class _MockEmploye {
     required this.lastLogin,
   });
 
+  final int id;
   String nom;
   String prenom;
   final String email;

@@ -1,6 +1,15 @@
 import 'package:fl_chart/fl_chart.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../data/repositories/dashboard_repository.dart';
+import '../../../../data/repositories/elevage_repository.dart';
+import '../../../../data/repositories/sante_repository.dart';
+import '../../../../data/services/api_client.dart';
+import '../../../../domain/models/dashboard_equipe_models.dart';
+import '../../../../domain/models/elevage_models.dart';
+import '../../../../domain/models/sante_stocks_models.dart';
+import '../../auth/view_models/auth_view_model.dart';
 
 /// Page 1 du Propriétaire : Tableau de Bord KPIs, Finances, Courbe de Ponte & Alertes.
 /// Version UI-First avec données de démonstration réalistes (l'intégration API viendra après validation UI).
@@ -21,15 +30,151 @@ class OwnerDashboardTab extends StatefulWidget {
 class _OwnerDashboardTabState extends State<OwnerDashboardTab> {
   int _selectedPeriodIndex = 2; // 0: Aujourd'hui, 1: 7 jours, 2: Ce mois
   String _selectedLot = 'LOT-2026-01 (ISA Brown)';
+  bool _isLoading = false;
+  String? _error;
+
+  DashboardResumeModel? _realResume;
+  List<LotModel> _realLots = const [];
+  List<AlerteModel> _realAlertes = const [];
+  CourbePonteLotModel? _realCourbe;
 
   static const _periods = ['Aujourd\'hui', '7 jours', 'Ce mois'];
-  static const _lots = [
+  static const _previewLots = [
     'LOT-2026-01 (ISA Brown)',
     'LOT-2026-02 (Lohmann Brown)',
   ];
 
-  // Données de démonstration réactives selon la période choisie
+  @override
+  void initState() {
+    super.initState();
+    Future.microtask(_loadRealData);
+  }
+
+  Future<void> _loadRealData() async {
+    final authVm = context.read<AuthViewModel>();
+    if (authVm.isPreviewMode) return;
+    final fermeId = authVm.activeFerme?.id;
+    if (fermeId == null) return;
+
+    setState(() {
+      _isLoading = true;
+      _error = null;
+    });
+
+    try {
+      final dashRepo = context.read<DashboardRepository>();
+      final elevRepo = context.read<ElevageRepository>();
+      final santeRepo = context.read<SanteRepository>();
+
+      final results = await Future.wait<dynamic>([
+        dashRepo.getResume(fermeId),
+        elevRepo.listLots(fermeId, actifsSeulement: true),
+        santeRepo.listAlertes(fermeId, nonLuesSeulement: true).catchError((_) => <AlerteModel>[]),
+      ]);
+
+      final resume = results[0] as DashboardResumeModel;
+      final lots = results[1] as List<LotModel>;
+      final alertes = results[2] as List<AlerteModel>;
+
+      CourbePonteLotModel? courbe;
+      String selectedLotLabel = _selectedLot;
+      if (lots.isNotEmpty) {
+        final chosen = lots.firstWhere(
+          (l) => '${l.codeLot} (${l.soucheNom})' == _selectedLot,
+          orElse: () => lots.first,
+        );
+        selectedLotLabel = '${chosen.codeLot} (${chosen.soucheNom})';
+        try {
+          courbe = await dashRepo.getCourbePonteLot(fermeId, chosen.id);
+        } catch (_) {}
+      }
+
+      if (!mounted) return;
+      setState(() {
+        _realResume = resume;
+        _realLots = lots;
+        _realAlertes = alertes;
+        _realCourbe = courbe;
+        _selectedLot = selectedLotLabel;
+        _isLoading = false;
+      });
+    } on ApiFailure catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _isLoading = false;
+        _error = e.message;
+      });
+    }
+  }
+
+  Future<void> _onSelectLot(String? val) async {
+    if (val == null) return;
+    setState(() => _selectedLot = val);
+    final authVm = context.read<AuthViewModel>();
+    if (authVm.isPreviewMode) return;
+    final fermeId = authVm.activeFerme?.id;
+    if (fermeId == null) return;
+
+    final lot = _realLots.where((l) => '${l.codeLot} (${l.soucheNom})' == val).firstOrNull;
+    if (lot == null) return;
+    try {
+      final courbe = await context.read<DashboardRepository>().getCourbePonteLot(fermeId, lot.id);
+      if (mounted) setState(() => _realCourbe = courbe);
+    } catch (_) {}
+  }
+
+  static String _fmtFcfa(double amount, {bool withSign = false}) {
+    final rounded = amount.round();
+    final abs = rounded.abs().toString();
+    final buf = StringBuffer();
+    for (var i = 0; i < abs.length; i++) {
+      final posFromEnd = abs.length - i;
+      buf.write(abs[i]);
+      if (posFromEnd > 1 && posFromEnd % 3 == 1) buf.write(' ');
+    }
+    final prefix = rounded < 0
+        ? '- '
+        : (withSign && rounded > 0 ? '+ ' : '');
+    return '$prefix${buf.toString()} FCFA';
+  }
+
+  static String _fmtInt(int n) {
+    final s = n.toString();
+    final buf = StringBuffer();
+    for (var i = 0; i < s.length; i++) {
+      final posFromEnd = s.length - i;
+      buf.write(s[i]);
+      if (posFromEnd > 1 && posFromEnd % 3 == 1) buf.write(' ');
+    }
+    return buf.toString();
+  }
+
+  List<String> get _lotLabels {
+    final isPreview = context.read<AuthViewModel>().isPreviewMode;
+    if (isPreview) return _previewLots;
+    return _realLots.map((l) => '${l.codeLot} (${l.soucheNom})').toList();
+  }
+
   _DashboardMockData get _data {
+    final r = _realResume;
+    if (r != null) {
+      return _DashboardMockData(
+        ca: _fmtFcfa(r.chiffreAffairesMois),
+        charges: _fmtFcfa(r.chargesMois),
+        marge: _fmtFcfa(r.margeNetteMois, withSign: true),
+        tendance: r.margeNetteMois >= 0 ? 'Positif' : 'Déficit',
+        encaisse: _fmtFcfa(r.encaissementsMois),
+        creances: _fmtFcfa(r.totalCreancesClients),
+        tauxPonte: '${r.tauxPonteMoyenPct.toStringAsFixed(1)} %',
+        normePonte: 'Conso ${r.consoMoyenneParSujetG.toStringAsFixed(0)} g/j',
+        effectif: _fmtInt(r.effectifTotalActif),
+        lotsActifs: '${r.nombreLotsActifs} lot(s) actif(s)',
+        stockOeufs: '${r.stockOeufsCommercialisablesAlveoles} alv.',
+        stockOeufsSub: '${_fmtInt(r.stockOeufsCommercialisablesUnites)} œufs prêts',
+        mortalite: '${r.tauxMortaliteMoyen7jPct.toStringAsFixed(2)} %',
+        mortaliteSub: r.tauxMortaliteMoyen7jPct < 1.0 ? 'Seuil normal < 1 %' : 'Alerte mortalité !',
+      );
+    }
     return switch (_selectedPeriodIndex) {
       0 => const _DashboardMockData(
           ca: '185 000 FCFA',
@@ -83,6 +228,11 @@ class _OwnerDashboardTabState extends State<OwnerDashboardTab> {
   }
 
   List<FlSpot> get _realCurveSpots {
+    if (!context.read<AuthViewModel>().isPreviewMode) {
+      final pts = _realCourbe?.points ?? const [];
+      if (pts.isEmpty) return const [];
+      return pts.map((p) => FlSpot(p.semaineAge.toDouble(), p.tauxPonteReelPct)).toList();
+    }
     if (_selectedLot.contains('LOT-2026-02')) {
       return const [
         FlSpot(20, 46),
@@ -103,34 +253,55 @@ class _OwnerDashboardTabState extends State<OwnerDashboardTab> {
     ];
   }
 
-  List<FlSpot> get _normCurveSpots => const [
-        FlSpot(20, 50),
-        FlSpot(22, 75),
-        FlSpot(24, 90),
-        FlSpot(26, 93.5),
-        FlSpot(28, 94.5),
-        FlSpot(30, 94.0),
-      ];
+  List<FlSpot> get _normCurveSpots {
+    if (!context.read<AuthViewModel>().isPreviewMode) {
+      final pts = _realCourbe?.points ?? const [];
+      if (pts.isEmpty) return const [];
+      return pts.map((p) => FlSpot(p.semaineAge.toDouble(), p.tauxPonteNormePct)).toList();
+    }
+    return const [
+      FlSpot(20, 50),
+      FlSpot(22, 75),
+      FlSpot(24, 90),
+      FlSpot(26, 93.5),
+      FlSpot(28, 94.5),
+      FlSpot(30, 94.0),
+    ];
+  }
 
   @override
   Widget build(BuildContext context) {
+    if (_isLoading && _realResume == null) {
+      return const Center(child: CircularProgressIndicator());
+    }
+
     final d = _data;
+    final isPreview = context.watch<AuthViewModel>().isPreviewMode;
+    final lotLabels = _lotLabels;
 
     return RefreshIndicator(
       color: AppTheme.primaryGreen,
       onRefresh: () async {
-        await Future<void>.delayed(const Duration(milliseconds: 500));
-        if (!context.mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Tableau de bord actualisé (mode aperçu UI)'),
-            duration: Duration(seconds: 2),
-          ),
-        );
+        if (isPreview) {
+          await Future<void>.delayed(const Duration(milliseconds: 400));
+          return;
+        }
+        await _loadRealData();
       },
       child: ListView(
         padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
         children: [
+          if (_error != null) ...[
+            Card(
+              color: Colors.red.shade50,
+              child: ListTile(
+                leading: const Icon(Icons.error_outline_rounded, color: AppTheme.dangerRed),
+                title: Text(_error!, style: const TextStyle(fontSize: 13)),
+                trailing: TextButton(onPressed: _loadRealData, child: const Text('Réessayer')),
+              ),
+            ),
+            const SizedBox(height: 12),
+          ],
           // 1. Sélecteur de période + bouton export rapide
           Row(
             children: [
@@ -236,18 +407,35 @@ class _OwnerDashboardTabState extends State<OwnerDashboardTab> {
           const SizedBox(height: 18),
 
           // 4. Graphique Courbe de Ponte Réelle vs Norme de la Souche
-          _LayingCurveCard(
-            selectedLot: _selectedLot,
-            lots: _lots,
-            realSpots: _realCurveSpots,
-            normSpots: _normCurveSpots,
-            onLotChanged: (val) {
-              if (val != null) setState(() => _selectedLot = val);
-            },
-          ),
+          if (lotLabels.isNotEmpty && _realCurveSpots.isNotEmpty)
+            _LayingCurveCard(
+              selectedLot: lotLabels.contains(_selectedLot) ? _selectedLot : lotLabels.first,
+              lots: lotLabels,
+              realSpots: _realCurveSpots,
+              normSpots: _normCurveSpots,
+              onLotChanged: _onSelectLot,
+            )
+          else
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(18),
+                child: Row(
+                  children: [
+                    Icon(Icons.show_chart_rounded, color: Colors.grey.shade400, size: 32),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        'La courbe de ponte apparaîtra dès que des ramassages seront enregistrés sur un lot actif.',
+                        style: TextStyle(fontSize: 13, color: Colors.grey.shade700),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
           const SizedBox(height: 18),
 
-          // 5. Alertes Prioritaires (Stock critique & Vaccin J-2)
+          // 5. Alertes Prioritaires
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
@@ -262,23 +450,61 @@ class _OwnerDashboardTabState extends State<OwnerDashboardTab> {
             ],
           ),
           const SizedBox(height: 6),
-          _AlertPreviewCard(
-            title: 'Stock critique : Pondeuse Phase 1',
-            subtitle: 'Reste 240 kg • Seuil critique : 300 kg',
-            severityColor: AppTheme.dangerRed,
-            icon: Icons.warning_amber_rounded,
-            badgeText: 'CRITIQUE',
-            onTap: () => widget.onNavigateTab(2),
-          ),
-          const SizedBox(height: 10),
-          _AlertPreviewCard(
-            title: 'Rappel vaccin J-2 : Newcastle (La Sota)',
-            subtitle: 'Prévu le 25/12 • Lot LOT-2026-01 (Dr Koné)',
-            severityColor: AppTheme.accentAmber,
-            icon: Icons.vaccines_rounded,
-            badgeText: 'J-2',
-            onTap: () => widget.onNavigateTab(2),
-          ),
+          if (isPreview) ...[
+            _AlertPreviewCard(
+              title: 'Stock critique : Pondeuse Phase 1',
+              subtitle: 'Reste 240 kg • Seuil critique : 300 kg',
+              severityColor: AppTheme.dangerRed,
+              icon: Icons.warning_amber_rounded,
+              badgeText: 'CRITIQUE',
+              onTap: () => widget.onNavigateTab(2),
+            ),
+            const SizedBox(height: 10),
+            _AlertPreviewCard(
+              title: 'Rappel vaccin J-2 : Newcastle (La Sota)',
+              subtitle: 'Prévu le 25/12 • Lot LOT-2026-01 (Dr Koné)',
+              severityColor: AppTheme.accentAmber,
+              icon: Icons.vaccines_rounded,
+              badgeText: 'J-2',
+              onTap: () => widget.onNavigateTab(2),
+            ),
+          ] else if (_realAlertes.isEmpty) ...[
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Row(
+                  children: [
+                    const Icon(Icons.check_circle_rounded, color: AppTheme.primaryGreen),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        'Aucune alerte en attente — tout est sous contrôle.',
+                        style: TextStyle(fontSize: 13, color: Colors.grey.shade800, fontWeight: FontWeight.w600),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ] else ...[
+            for (final al in _realAlertes.take(3)) ...[
+              _AlertPreviewCard(
+                title: al.titre,
+                subtitle: al.message,
+                severityColor: al.severite == 'CRITICAL'
+                    ? AppTheme.dangerRed
+                    : (al.severite == 'WARNING' ? AppTheme.accentAmber : AppTheme.infoBlue),
+                icon: switch (al.type) {
+                  'RAPPEL_VACCIN' => Icons.vaccines_rounded,
+                  'SURPEUPLEMENT_LOT' => Icons.home_work_outlined,
+                  _ => Icons.warning_amber_rounded,
+                },
+                badgeText: al.severite == 'CRITICAL' ? 'URGENT' : 'INFO',
+                onTap: () => widget.onNavigateTab(al.type == 'SURPEUPLEMENT_LOT' ? 1 : 2),
+              ),
+              const SizedBox(height: 10),
+            ],
+          ],
           const SizedBox(height: 20),
 
           // 6. Raccourcis Rapides Propriétaire
@@ -335,6 +561,35 @@ class _OwnerDashboardTabState extends State<OwnerDashboardTab> {
     );
   }
 
+  Future<void> _downloadExport(BuildContext ctx, String type, String format) async {
+    final authVm = context.read<AuthViewModel>();
+    Navigator.pop(ctx);
+    if (authVm.isPreviewMode) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Export $type ($format) en mode aperçu UI.')),
+      );
+      return;
+    }
+    final fermeId = authVm.activeFerme?.id;
+    if (fermeId == null) return;
+    try {
+      await context.read<DashboardRepository>().openRapportExport(
+            fermeId,
+            type: type,
+            format: format,
+          );
+    } on ApiFailure catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(e.message),
+          backgroundColor: AppTheme.dangerRed,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    }
+  }
+
   void _showExportSheet(BuildContext context) {
     showModalBottomSheet<void>(
       context: context,
@@ -365,12 +620,7 @@ class _OwnerDashboardTabState extends State<OwnerDashboardTab> {
                 ),
                 title: const Text('Rapport d\'Élevage (PDF)', style: TextStyle(fontWeight: FontWeight.w600)),
                 subtitle: const Text('Lots actifs, relevés quotidiens et KPIs'),
-                onTap: () {
-                  Navigator.pop(ctx);
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Export PDF Élevage sera branché à l\'étape API')),
-                  );
-                },
+                onTap: () => _downloadExport(ctx, 'elevage', 'pdf'),
               ),
               ListTile(
                 leading: const CircleAvatar(
@@ -379,12 +629,16 @@ class _OwnerDashboardTabState extends State<OwnerDashboardTab> {
                 ),
                 title: const Text('Rapport Ventes & Finances (Excel)', style: TextStyle(fontWeight: FontWeight.w600)),
                 subtitle: const Text('3 onglets : Ventes, Charges et Créances clients'),
-                onTap: () {
-                  Navigator.pop(ctx);
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Export Excel Ventes sera branché à l\'étape API')),
-                  );
-                },
+                onTap: () => _downloadExport(ctx, 'ventes', 'excel'),
+              ),
+              ListTile(
+                leading: const CircleAvatar(
+                  backgroundColor: Color(0xFFF3E5F5),
+                  child: Icon(Icons.picture_as_pdf_outlined, color: AppTheme.purpleCommercial),
+                ),
+                title: const Text('Rapport Ventes & Finances (PDF)', style: TextStyle(fontWeight: FontWeight.w600)),
+                subtitle: const Text('Chiffre d\'affaires, encaissements et impayés'),
+                onTap: () => _downloadExport(ctx, 'ventes', 'pdf'),
               ),
             ],
           ),
@@ -727,81 +981,101 @@ class _LayingCurveCard extends StatelessWidget {
             const SizedBox(height: 16),
             SizedBox(
               height: 190,
-              child: LineChart(
-                LineChartData(
-                  minX: 20,
-                  maxX: 30,
-                  minY: 40,
-                  maxY: 100,
-                  gridData: FlGridData(
-                    show: true,
-                    drawVerticalLine: false,
-                    horizontalInterval: 15,
-                    getDrawingHorizontalLine: (_) => FlLine(
-                      color: Colors.grey.shade200,
-                      strokeWidth: 1,
-                    ),
-                  ),
-                  borderData: FlBorderData(show: false),
-                  titlesData: FlTitlesData(
-                    topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-                    rightTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-                    bottomTitles: AxisTitles(
-                      sideTitles: SideTitles(
-                        showTitles: true,
-                        interval: 2,
-                        getTitlesWidget: (val, _) => Padding(
-                          padding: const EdgeInsets.only(top: 6),
-                          child: Text(
-                            'S${val.toInt()}',
-                            style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
+              child: Builder(
+                builder: (context) {
+                  final allSpots = [...realSpots, ...normSpots];
+                  double minX = allSpots.isEmpty
+                      ? 18
+                      : allSpots.map((s) => s.x).reduce((a, b) => a < b ? a : b);
+                  double maxX = allSpots.isEmpty
+                      ? 30
+                      : allSpots.map((s) => s.x).reduce((a, b) => a > b ? a : b);
+                  if (maxX <= minX) {
+                    minX = (minX - 1).clamp(0, double.infinity);
+                    maxX = maxX + 1;
+                  }
+                  final span = (maxX - minX).clamp(1, 100);
+                  final xInterval = span <= 5 ? 1.0 : (span / 5).ceilToDouble();
+
+                  return LineChart(
+                    LineChartData(
+                      minX: minX,
+                      maxX: maxX,
+                      minY: 0,
+                      maxY: 100,
+                      gridData: FlGridData(
+                        show: true,
+                        drawVerticalLine: false,
+                        horizontalInterval: 20,
+                        getDrawingHorizontalLine: (_) => FlLine(
+                          color: Colors.grey.shade200,
+                          strokeWidth: 1,
+                        ),
+                      ),
+                      borderData: FlBorderData(show: false),
+                      titlesData: FlTitlesData(
+                        topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+                        rightTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+                        bottomTitles: AxisTitles(
+                          sideTitles: SideTitles(
+                            showTitles: true,
+                            interval: xInterval,
+                            getTitlesWidget: (val, _) => Padding(
+                              padding: const EdgeInsets.only(top: 6),
+                              child: Text(
+                                'S${val.toInt()}',
+                                style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
+                              ),
+                            ),
+                          ),
+                        ),
+                        leftTitles: AxisTitles(
+                          sideTitles: SideTitles(
+                            showTitles: true,
+                            interval: 20,
+                            reservedSize: 36,
+                            getTitlesWidget: (val, _) => Text(
+                              '${val.toInt()}%',
+                              style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
+                            ),
                           ),
                         ),
                       ),
+                      lineBarsData: [
+                        // Norme souche (pointillés ambre/or)
+                        if (normSpots.isNotEmpty)
+                          LineChartBarData(
+                            spots: normSpots,
+                            isCurved: normSpots.length > 2,
+                            color: const Color(0xFFF59E0B),
+                            barWidth: 2.5,
+                            dashArray: [6, 4],
+                            dotData: const FlDotData(show: false),
+                          ),
+                        // Courbe réelle (vert forêt + aire dégradée)
+                        if (realSpots.isNotEmpty)
+                          LineChartBarData(
+                            spots: realSpots,
+                            isCurved: realSpots.length > 2,
+                            color: AppTheme.primaryGreen,
+                            barWidth: 3.2,
+                            dotData: const FlDotData(show: true),
+                            belowBarData: BarAreaData(
+                              show: true,
+                              gradient: LinearGradient(
+                                begin: Alignment.topCenter,
+                                end: Alignment.bottomCenter,
+                                colors: [
+                                  AppTheme.primaryGreen.withValues(alpha: 0.24),
+                                  AppTheme.primaryGreen.withValues(alpha: 0.0),
+                                ],
+                              ),
+                            ),
+                          ),
+                      ],
                     ),
-                    leftTitles: AxisTitles(
-                      sideTitles: SideTitles(
-                        showTitles: true,
-                        interval: 15,
-                        reservedSize: 36,
-                        getTitlesWidget: (val, _) => Text(
-                          '${val.toInt()}%',
-                          style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
-                        ),
-                      ),
-                    ),
-                  ),
-                  lineBarsData: [
-                    // Norme souche (pointillés ambre/or)
-                    LineChartBarData(
-                      spots: normSpots,
-                      isCurved: true,
-                      color: const Color(0xFFF59E0B),
-                      barWidth: 2.5,
-                      dashArray: [6, 4],
-                      dotData: const FlDotData(show: false),
-                    ),
-                    // Courbe réelle (vert forêt + aire dégradée)
-                    LineChartBarData(
-                      spots: realSpots,
-                      isCurved: true,
-                      color: AppTheme.primaryGreen,
-                      barWidth: 3.2,
-                      dotData: const FlDotData(show: true),
-                      belowBarData: BarAreaData(
-                        show: true,
-                        gradient: LinearGradient(
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                          colors: [
-                            AppTheme.primaryGreen.withValues(alpha: 0.24),
-                            AppTheme.primaryGreen.withValues(alpha: 0.0),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
+                  );
+                },
               ),
             ),
           ],

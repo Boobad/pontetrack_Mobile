@@ -1,6 +1,16 @@
 import 'package:fl_chart/fl_chart.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../data/repositories/dashboard_repository.dart';
+import '../../../../data/repositories/elevage_repository.dart';
+import '../../../../data/repositories/sante_repository.dart';
+import '../../../../data/repositories/stock_repository.dart';
+import '../../../../data/services/api_client.dart';
+import '../../../../domain/models/dashboard_equipe_models.dart';
+import '../../../../domain/models/elevage_models.dart';
+import '../../../../domain/models/sante_stocks_models.dart';
+import '../../auth/view_models/auth_view_model.dart';
 
 /// Page 1 du Chef d'Élevage : Tableau de Bord Technique & Sanitaire.
 /// Strictement zootechnique (zéro donnée financière/commerciale) : taux de ponte,
@@ -23,14 +33,148 @@ class ChefDashboardTab extends StatefulWidget {
 class _ChefDashboardTabState extends State<ChefDashboardTab> {
   int _selectedPeriodIndex = 0; // 0: Aujourd'hui, 1: 7 jours, 2: Ce mois
   String _selectedLot = 'LOT-2026-01 (ISA Brown)';
+  bool _isLoading = false;
+  String? _error;
+
+  DashboardResumeModel? _realResume;
+  List<LotModel> _realLots = const [];
+  List<ReleveModel> _todayReleves = const [];
+  List<StockAlimentModel> _realAliments = const [];
+  List<ProphylaxieModel> _realSoins = const [];
+  List<AlerteModel> _realAlertes = const [];
+  CourbePonteLotModel? _realCourbe;
 
   static const _periods = ['Aujourd\'hui', '7 jours', 'Ce mois'];
-  static const _lots = [
+  static const _previewLots = [
     'LOT-2026-01 (ISA Brown)',
     'LOT-2026-02 (Lohmann Brown)',
   ];
 
+  @override
+  void initState() {
+    super.initState();
+    Future.microtask(_loadRealData);
+  }
+
+  Future<void> _loadRealData() async {
+    final authVm = context.read<AuthViewModel>();
+    if (authVm.isPreviewMode) return;
+    final fermeId = authVm.activeFerme?.id;
+    if (fermeId == null) return;
+
+    setState(() {
+      _isLoading = true;
+      _error = null;
+    });
+
+    try {
+      final dashRepo = context.read<DashboardRepository>();
+      final elevRepo = context.read<ElevageRepository>();
+      final stockRepo = context.read<StockRepository>();
+      final santeRepo = context.read<SanteRepository>();
+      final today = todayIsoDate();
+
+      final results = await Future.wait<dynamic>([
+        dashRepo.getResume(fermeId),
+        elevRepo.listLots(fermeId, actifsSeulement: true),
+        elevRepo.listReleves(fermeId, debut: today, fin: today).catchError((_) => <ReleveModel>[]),
+        stockRepo.listStocksAliments(fermeId).catchError((_) => <StockAlimentModel>[]),
+        santeRepo.listInterventions(fermeId).catchError((_) => <ProphylaxieModel>[]),
+        santeRepo.listAlertes(fermeId, nonLuesSeulement: true).catchError((_) => <AlerteModel>[]),
+      ]);
+
+      final resume = results[0] as DashboardResumeModel;
+      final lots = results[1] as List<LotModel>;
+      final releves = results[2] as List<ReleveModel>;
+      final aliments = results[3] as List<StockAlimentModel>;
+      final soins = results[4] as List<ProphylaxieModel>;
+      final alertes = results[5] as List<AlerteModel>;
+
+      CourbePonteLotModel? courbe;
+      String selectedLotLabel = _selectedLot;
+      if (lots.isNotEmpty) {
+        final chosen = lots.firstWhere(
+          (l) => '${l.codeLot} (${l.soucheNom})' == _selectedLot,
+          orElse: () => lots.first,
+        );
+        selectedLotLabel = '${chosen.codeLot} (${chosen.soucheNom})';
+        try {
+          courbe = await dashRepo.getCourbePonteLot(fermeId, chosen.id);
+        } catch (_) {}
+      }
+
+      if (!mounted) return;
+      setState(() {
+        _realResume = resume;
+        _realLots = lots;
+        _todayReleves = releves;
+        _realAliments = aliments;
+        _realSoins = soins;
+        _realAlertes = alertes;
+        _realCourbe = courbe;
+        _selectedLot = selectedLotLabel;
+        _isLoading = false;
+      });
+    } on ApiFailure catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _isLoading = false;
+        _error = e.message;
+      });
+    }
+  }
+
+  Future<void> _onSelectLot(String? val) async {
+    if (val == null) return;
+    setState(() => _selectedLot = val);
+    final authVm = context.read<AuthViewModel>();
+    if (authVm.isPreviewMode) return;
+    final fermeId = authVm.activeFerme?.id;
+    if (fermeId == null) return;
+    final lot = _realLots.where((l) => '${l.codeLot} (${l.soucheNom})' == val).firstOrNull;
+    if (lot == null) return;
+    try {
+      final courbe = await context.read<DashboardRepository>().getCourbePonteLot(fermeId, lot.id);
+      if (mounted) setState(() => _realCourbe = courbe);
+    } catch (_) {}
+  }
+
+  List<String> get _lotLabels {
+    if (context.read<AuthViewModel>().isPreviewMode) return _previewLots;
+    return _realLots.map((l) => '${l.codeLot} (${l.soucheNom})').toList();
+  }
+
   _ChefMockData get _data {
+    final r = _realResume;
+    if (r != null) {
+      final oeufsJour = _todayReleves.fold<int>(0, (acc, e) => acc + e.oeufsCommercialisables);
+      final cassesJour = _todayReleves.fold<int>(0, (acc, e) => acc + e.oeufsFelesCasses);
+      final totalOeufsJour = _todayReleves.fold<int>(0, (acc, e) => acc + e.totalOeufsJour);
+      final alimJour = _todayReleves.fold<double>(0, (acc, e) => acc + e.quantiteAlimentKg);
+      final tauxCasse = totalOeufsJour > 0 ? (cassesJour * 100.0 / totalOeufsJour) : 0.0;
+      final totalStockAlim = _realAliments.fold<double>(0, (acc, a) => acc + a.quantiteActuelleKg);
+      final soinsAFaire = _realSoins.where((s) => s.isPlanifie).length;
+
+      return _ChefMockData(
+        tauxPonte: '${r.tauxPonteMoyenPct.toStringAsFixed(1)} %',
+        ecartNorme: '${r.nombreLotsActifs} bande(s)',
+        effectifActif: '${r.effectifTotalActif}',
+        productionAlveoles: '${oeufsJour ~/ 30} alv.',
+        productionOeufsSub: '$oeufsJour œufs',
+        indiceConso: '${r.consoMoyenneParSujetG.toStringAsFixed(0)} g/j',
+        alimentTotal: '${alimJour.toStringAsFixed(0)} kg',
+        mortalitePct: '${r.tauxMortaliteMoyen7jPct.toStringAsFixed(2)} %',
+        mortaliteSub: r.tauxMortaliteMoyen7jPct < 1.0 ? 'Normal (< 1 %)' : 'À surveiller !',
+        tauxCassePct: '${tauxCasse.toStringAsFixed(1)} %',
+        tauxCasseSub: '$cassesJour cassés aujourd\'hui',
+        stockAlimentKg: '${totalStockAlim.toStringAsFixed(0)} kg',
+        stockAlimentSub: r.stocksAlimentsCritiquesCount > 0
+            ? '${r.stocksAlimentsCritiquesCount} aliment(s) bas'
+            : 'Stocks OK ✓',
+        prophylaxieCount: '$soinsAFaire soin(s)',
+        prophylaxieSub: 'à faire au calendrier',
+      );
+    }
     return switch (_selectedPeriodIndex) {
       0 => const _ChefMockData(
           tauxPonte: '92,1 %',
@@ -87,6 +231,11 @@ class _ChefDashboardTabState extends State<ChefDashboardTab> {
   }
 
   List<FlSpot> get _realCurveSpots {
+    if (!context.read<AuthViewModel>().isPreviewMode) {
+      final pts = _realCourbe?.points ?? const [];
+      if (pts.isEmpty) return const [];
+      return pts.map((p) => FlSpot(p.semaineAge.toDouble(), p.tauxPonteReelPct)).toList();
+    }
     if (_selectedLot.contains('LOT-2026-02')) {
       return const [
         FlSpot(20, 46),
@@ -107,14 +256,54 @@ class _ChefDashboardTabState extends State<ChefDashboardTab> {
     ];
   }
 
-  List<FlSpot> get _normCurveSpots => const [
-        FlSpot(20, 50),
-        FlSpot(22, 75),
-        FlSpot(24, 90),
-        FlSpot(26, 93.5),
-        FlSpot(28, 94.5),
-        FlSpot(30, 94.0),
-      ];
+  List<FlSpot> get _normCurveSpots {
+    if (!context.read<AuthViewModel>().isPreviewMode) {
+      final pts = _realCourbe?.points ?? const [];
+      if (pts.isEmpty) return const [];
+      return pts.map((p) => FlSpot(p.semaineAge.toDouble(), p.tauxPonteNormePct)).toList();
+    }
+    return const [
+      FlSpot(20, 50),
+      FlSpot(22, 75),
+      FlSpot(24, 90),
+      FlSpot(26, 93.5),
+      FlSpot(28, 94.5),
+      FlSpot(30, 94.0),
+    ];
+  }
+
+  Future<void> _downloadExport(BuildContext ctx, String format) async {
+    final authVm = context.read<AuthViewModel>();
+    Navigator.pop(ctx);
+    if (authVm.isPreviewMode) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Export $format Élevage prêt (aperçu UI).'),
+          backgroundColor: AppTheme.primaryGreen,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      return;
+    }
+    final fermeId = authVm.activeFerme?.id;
+    if (fermeId == null) return;
+    try {
+      await context.read<DashboardRepository>().openRapportExport(
+            fermeId,
+            type: 'elevage',
+            format: format,
+          );
+    } on ApiFailure catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(e.message),
+          backgroundColor: AppTheme.dangerRed,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    }
+  }
 
   void _showExportSheet() {
     showModalBottomSheet<void>(
@@ -162,16 +351,7 @@ class _ChefDashboardTabState extends State<ChefDashboardTab> {
                 title: const Text('Rapport Technique PDF', style: TextStyle(fontWeight: FontWeight.w700)),
                 subtitle: const Text('Courbes de ponte, mortalité, IC et prophylaxie'),
                 trailing: const Icon(Icons.chevron_right_rounded),
-                onTap: () {
-                  Navigator.pop(ctx);
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text('Export PDF Élevage prêt (aperçu UI).'),
-                      backgroundColor: AppTheme.primaryGreen,
-                      behavior: SnackBarBehavior.floating,
-                    ),
-                  );
-                },
+                onTap: () => _downloadExport(ctx, 'pdf'),
               ),
               const SizedBox(height: 10),
               ListTile(
@@ -186,16 +366,7 @@ class _ChefDashboardTabState extends State<ChefDashboardTab> {
                 title: const Text('Tableau Relevés Excel (.xlsx)', style: TextStyle(fontWeight: FontWeight.w700)),
                 subtitle: const Text('Détail quotidien par bâtiment et souche'),
                 trailing: const Icon(Icons.chevron_right_rounded),
-                onTap: () {
-                  Navigator.pop(ctx);
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text('Export Excel Élevage prêt (aperçu UI).'),
-                      backgroundColor: AppTheme.primaryGreen,
-                      behavior: SnackBarBehavior.floating,
-                    ),
-                  );
-                },
+                onTap: () => _downloadExport(ctx, 'excel'),
               ),
             ],
           ),
@@ -206,23 +377,37 @@ class _ChefDashboardTabState extends State<ChefDashboardTab> {
 
   @override
   Widget build(BuildContext context) {
+    if (_isLoading && _realResume == null) {
+      return const Center(child: CircularProgressIndicator());
+    }
+
     final d = _data;
+    final isPreview = context.watch<AuthViewModel>().isPreviewMode;
+    final lotLabels = _lotLabels;
 
     return RefreshIndicator(
       color: AppTheme.primaryGreen,
       onRefresh: () async {
-        await Future<void>.delayed(const Duration(milliseconds: 450));
-        if (!context.mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Indicateurs techniques actualisés (aperçu UI).'),
-            duration: Duration(seconds: 2),
-          ),
-        );
+        if (isPreview) {
+          await Future<void>.delayed(const Duration(milliseconds: 400));
+          return;
+        }
+        await _loadRealData();
       },
       child: ListView(
         padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
         children: [
+          if (_error != null) ...[
+            Card(
+              color: Colors.red.shade50,
+              child: ListTile(
+                leading: const Icon(Icons.error_outline_rounded, color: AppTheme.dangerRed),
+                title: Text(_error!, style: const TextStyle(fontSize: 13)),
+                trailing: TextButton(onPressed: _loadRealData, child: const Text('Réessayer')),
+              ),
+            ),
+            const SizedBox(height: 12),
+          ],
           // 1. Période + export technique
           Row(
             children: [
@@ -358,7 +543,9 @@ class _ChefDashboardTabState extends State<ChefDashboardTab> {
                       child: _HeroMiniStat(
                         label: 'Poules vivantes',
                         value: d.effectifActif,
-                        sub: '3 bandes actives',
+                        sub: isPreview
+                            ? '3 bandes actives'
+                            : '${_realLots.length} bande(s) active(s)',
                       ),
                     ),
                     const SizedBox(width: 8),
@@ -415,29 +602,59 @@ class _ChefDashboardTabState extends State<ChefDashboardTab> {
                     ],
                   ),
                   const SizedBox(height: 10),
-                  const _BuildingPassageRow(
-                    batiment: 'BAT-A • LOT-2026-01',
-                    alveoles: '42 alv.',
-                    matin: true,
-                    midi: true,
-                    soir: false,
-                  ),
-                  const Divider(height: 16),
-                  const _BuildingPassageRow(
-                    batiment: 'BAT-B • LOT-2026-02',
-                    alveoles: '20 alv.',
-                    matin: true,
-                    midi: false,
-                    soir: false,
-                  ),
-                  const Divider(height: 16),
-                  const _BuildingPassageRow(
-                    batiment: 'BAT-C • LOT-2026-03 (Dém.)',
-                    alveoles: '65 kg alim.',
-                    matin: true,
-                    midi: false,
-                    soir: false,
-                  ),
+                  if (isPreview) ...[
+                    const _BuildingPassageRow(
+                      batiment: 'BAT-A • LOT-2026-01',
+                      alveoles: '42 alv.',
+                      matin: true,
+                      midi: true,
+                      soir: false,
+                    ),
+                    const Divider(height: 16),
+                    const _BuildingPassageRow(
+                      batiment: 'BAT-B • LOT-2026-02',
+                      alveoles: '20 alv.',
+                      matin: true,
+                      midi: false,
+                      soir: false,
+                    ),
+                    const Divider(height: 16),
+                    const _BuildingPassageRow(
+                      batiment: 'BAT-C • LOT-2026-03 (Dém.)',
+                      alveoles: '65 kg alim.',
+                      matin: true,
+                      midi: false,
+                      soir: false,
+                    ),
+                  ] else if (_realLots.isEmpty) ...[
+                    Text(
+                      'Aucun lot actif pour le moment.',
+                      style: TextStyle(fontSize: 13, color: Colors.grey.shade600),
+                    ),
+                  ] else ...[
+                    for (var i = 0; i < _realLots.length; i++) ...[
+                      Builder(
+                        builder: (_) {
+                          final lot = _realLots[i];
+                          final lotRels = _todayReleves.where((r) => r.lotId == lot.id).toList();
+                          final passages = lotRels
+                              .map((r) => extractPassageFromComment(r.commentaire))
+                              .whereType<String>()
+                              .toSet();
+                          final alv = lotRels.fold<int>(0, (acc, r) => acc + r.alveolesComm);
+                          final alim = lotRels.fold<double>(0, (acc, r) => acc + r.quantiteAlimentKg);
+                          return _BuildingPassageRow(
+                            batiment: '${lot.batimentCode} • ${lot.codeLot}',
+                            alveoles: alv > 0 ? '$alv alv.' : '${alim.toStringAsFixed(0)} kg alim.',
+                            matin: passages.contains('Matin') || (lotRels.isNotEmpty && passages.isEmpty),
+                            midi: passages.contains('Midi'),
+                            soir: passages.contains('Soir'),
+                          );
+                        },
+                      ),
+                      if (i < _realLots.length - 1) const Divider(height: 16),
+                    ],
+                  ],
                 ],
               ),
             ),
@@ -501,134 +718,152 @@ class _ChefDashboardTabState extends State<ChefDashboardTab> {
           const SizedBox(height: 18),
 
           // 5. Courbe de Ponte Réelle vs Norme Souche
-          Card(
-            margin: EdgeInsets.zero,
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      const Expanded(
-                        child: Text(
-                          'Courbe de ponte vs Norme',
-                          style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800),
-                        ),
-                      ),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
-                        decoration: BoxDecoration(
-                          color: AppTheme.surfaceTint,
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: DropdownButtonHideUnderline(
-                          child: DropdownButton<String>(
-                            value: _selectedLot,
-                            isDense: true,
-                            style: const TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w700,
-                              color: AppTheme.primaryGreen,
-                            ),
-                            items: _lots
-                                .map((l) => DropdownMenuItem(value: l, child: Text(l.split(' ').first)))
-                                .toList(),
-                            onChanged: (v) {
-                              if (v != null) setState(() => _selectedLot = v);
-                            },
+          if (lotLabels.isNotEmpty && _realCurveSpots.isNotEmpty)
+            Card(
+              margin: EdgeInsets.zero,
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        const Expanded(
+                          child: Text(
+                            'Courbe de ponte vs Norme',
+                            style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800),
                           ),
                         ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    '$_selectedLot • Âge en semaines (S20 → S30)',
-                    style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
-                  ),
-                  const SizedBox(height: 16),
-                  SizedBox(
-                    height: 195,
-                    child: LineChart(
-                      LineChartData(
-                        minY: 40,
-                        maxY: 100,
-                        gridData: FlGridData(
-                          show: true,
-                          drawVerticalLine: false,
-                          horizontalInterval: 15,
-                          getDrawingHorizontalLine: (v) => FlLine(
-                            color: Colors.grey.shade200,
-                            strokeWidth: 1,
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: AppTheme.surfaceTint,
+                            borderRadius: BorderRadius.circular(12),
                           ),
-                        ),
-                        borderData: FlBorderData(show: false),
-                        titlesData: FlTitlesData(
-                          topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-                          rightTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-                          leftTitles: AxisTitles(
-                            sideTitles: SideTitles(
-                              showTitles: true,
-                              reservedSize: 36,
-                              interval: 15,
-                              getTitlesWidget: (v, _) => Text(
-                                '${v.toInt()}%',
-                                style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
+                          child: DropdownButtonHideUnderline(
+                            child: DropdownButton<String>(
+                              value: lotLabels.contains(_selectedLot) ? _selectedLot : lotLabels.first,
+                              isDense: true,
+                              style: const TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                                color: AppTheme.primaryGreen,
                               ),
+                              items: lotLabels
+                                  .map((l) => DropdownMenuItem(value: l, child: Text(l.split(' ').first)))
+                                  .toList(),
+                              onChanged: _onSelectLot,
                             ),
                           ),
-                          bottomTitles: AxisTitles(
-                            sideTitles: SideTitles(
-                              showTitles: true,
-                              interval: 2,
-                              getTitlesWidget: (v, _) => Padding(
-                                padding: const EdgeInsets.only(top: 6),
-                                child: Text(
-                                  'S${v.toInt()}',
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      '$_selectedLot • Évolution par semaine',
+                      style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
+                    ),
+                    const SizedBox(height: 16),
+                    SizedBox(
+                      height: 195,
+                      child: LineChart(
+                        LineChartData(
+                          minY: 0,
+                          maxY: 100,
+                          gridData: FlGridData(
+                            show: true,
+                            drawVerticalLine: false,
+                            horizontalInterval: 20,
+                            getDrawingHorizontalLine: (v) => FlLine(
+                              color: Colors.grey.shade200,
+                              strokeWidth: 1,
+                            ),
+                          ),
+                          borderData: FlBorderData(show: false),
+                          titlesData: FlTitlesData(
+                            topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+                            rightTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+                            leftTitles: AxisTitles(
+                              sideTitles: SideTitles(
+                                showTitles: true,
+                                reservedSize: 36,
+                                interval: 20,
+                                getTitlesWidget: (v, _) => Text(
+                                  '${v.toInt()}%',
                                   style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
                                 ),
                               ),
                             ),
-                          ),
-                        ),
-                        lineBarsData: [
-                          LineChartBarData(
-                            spots: _realCurveSpots,
-                            isCurved: true,
-                            color: AppTheme.primaryGreen,
-                            barWidth: 3,
-                            dotData: const FlDotData(show: true),
-                            belowBarData: BarAreaData(
-                              show: true,
-                              color: AppTheme.primaryGreen.withValues(alpha: 0.12),
+                            bottomTitles: AxisTitles(
+                              sideTitles: SideTitles(
+                                showTitles: true,
+                                interval: 2,
+                                getTitlesWidget: (v, _) => Padding(
+                                  padding: const EdgeInsets.only(top: 6),
+                                  child: Text(
+                                    'S${v.toInt()}',
+                                    style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
+                                  ),
+                                ),
+                              ),
                             ),
                           ),
-                          LineChartBarData(
-                            spots: _normCurveSpots,
-                            isCurved: true,
-                            color: AppTheme.accentAmber,
-                            barWidth: 2,
-                            dashArray: [6, 4],
-                            dotData: const FlDotData(show: false),
-                          ),
-                        ],
+                          lineBarsData: [
+                            LineChartBarData(
+                              spots: _realCurveSpots,
+                              isCurved: true,
+                              color: AppTheme.primaryGreen,
+                              barWidth: 3,
+                              dotData: const FlDotData(show: true),
+                              belowBarData: BarAreaData(
+                                show: true,
+                                color: AppTheme.primaryGreen.withValues(alpha: 0.12),
+                              ),
+                            ),
+                            LineChartBarData(
+                              spots: _normCurveSpots,
+                              isCurved: true,
+                              color: AppTheme.accentAmber,
+                              barWidth: 2,
+                              dashArray: [6, 4],
+                              dotData: const FlDotData(show: false),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
-                  ),
-                  const SizedBox(height: 10),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: const [
-                      _LegendDot(color: AppTheme.primaryGreen, label: 'Ponte réelle'),
-                      SizedBox(width: 18),
-                      _LegendDot(color: AppTheme.accentAmber, label: 'Norme souche'),
-                    ],
-                  ),
-                ],
+                    const SizedBox(height: 10),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: const [
+                        _LegendDot(color: AppTheme.primaryGreen, label: 'Ponte réelle'),
+                        SizedBox(width: 18),
+                        _LegendDot(color: AppTheme.accentAmber, label: 'Norme souche'),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            )
+          else
+            Card(
+              margin: EdgeInsets.zero,
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Row(
+                  children: [
+                    Icon(Icons.show_chart_rounded, color: Colors.grey.shade400, size: 30),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        'La courbe de ponte s\'affichera dès les premiers ramassages enregistrés.',
+                        style: TextStyle(fontSize: 13, color: Colors.grey.shade700),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
-          ),
 
           const SizedBox(height: 18),
 
@@ -648,32 +883,74 @@ class _ChefDashboardTabState extends State<ChefDashboardTab> {
             ],
           ),
           const SizedBox(height: 6),
-          _AlertTile(
-            title: 'Rappel Vaccin Newcastle (J-2)',
-            subtitle: 'LOT-2026-01 • Prévu le 25/12 — Eau de boisson',
-            severityLabel: 'CRITIQUE',
-            color: AppTheme.dangerRed,
-            icon: Icons.vaccines_rounded,
-            onTap: () => widget.onNavigateTab(3),
-          ),
-          const SizedBox(height: 8),
-          _AlertTile(
-            title: 'Stock Aliment Pondeuse Phase 1 bas',
-            subtitle: 'Reste 420 kg (seuil 500 kg) — ~1,5 jour d\'autonomie',
-            severityLabel: 'STOCK',
-            color: AppTheme.accentAmber,
-            icon: Icons.inventory_2_outlined,
-            onTap: () => widget.onNavigateTab(4),
-          ),
-          const SizedBox(height: 8),
-          _AlertTile(
-            title: 'Chaleur signalée en Poussinière C',
-            subtitle: 'Incident agent à 11:30 — Contrôler ventilation',
-            severityLabel: 'TERRAIN',
-            color: AppTheme.infoBlue,
-            icon: Icons.thermostat_rounded,
-            onTap: () => widget.onNavigateTab(1),
-          ),
+          if (isPreview) ...[
+            _AlertTile(
+              title: 'Rappel Vaccin Newcastle (J-2)',
+              subtitle: 'LOT-2026-01 • Prévu le 25/12 — Eau de boisson',
+              severityLabel: 'CRITIQUE',
+              color: AppTheme.dangerRed,
+              icon: Icons.vaccines_rounded,
+              onTap: () => widget.onNavigateTab(3),
+            ),
+            const SizedBox(height: 8),
+            _AlertTile(
+              title: 'Stock Aliment Pondeuse Phase 1 bas',
+              subtitle: 'Reste 420 kg (seuil 500 kg) — ~1,5 jour d\'autonomie',
+              severityLabel: 'STOCK',
+              color: AppTheme.accentAmber,
+              icon: Icons.inventory_2_outlined,
+              onTap: () => widget.onNavigateTab(4),
+            ),
+            const SizedBox(height: 8),
+            _AlertTile(
+              title: 'Chaleur signalée en Poussinière C',
+              subtitle: 'Incident agent à 11:30 — Contrôler ventilation',
+              severityLabel: 'TERRAIN',
+              color: AppTheme.infoBlue,
+              icon: Icons.thermostat_rounded,
+              onTap: () => widget.onNavigateTab(1),
+            ),
+          ] else if (_realAlertes.isEmpty) ...[
+            Card(
+              margin: EdgeInsets.zero,
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Row(
+                  children: [
+                    const Icon(Icons.check_circle_rounded, color: AppTheme.primaryGreen),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        'Aucune alerte urgente — tous les poulaillers sont au vert.',
+                        style: TextStyle(fontSize: 13, color: Colors.grey.shade800, fontWeight: FontWeight.w600),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ] else ...[
+            for (final al in _realAlertes.take(3)) ...[
+              _AlertTile(
+                title: al.titre,
+                subtitle: al.message,
+                severityLabel: al.severite == 'CRITICAL' ? 'URGENT' : 'INFO',
+                color: al.severite == 'CRITICAL'
+                    ? AppTheme.dangerRed
+                    : (al.severite == 'WARNING' ? AppTheme.accentAmber : AppTheme.infoBlue),
+                icon: switch (al.type) {
+                  'RAPPEL_VACCIN' => Icons.vaccines_rounded,
+                  'STOCK_CRITIQUE' => Icons.inventory_2_outlined,
+                  'SURPEUPLEMENT_LOT' => Icons.home_work_outlined,
+                  _ => Icons.warning_amber_rounded,
+                },
+                onTap: () => widget.onNavigateTab(
+                  al.type == 'STOCK_CRITIQUE' ? 4 : (al.type == 'SURPEUPLEMENT_LOT' ? 1 : 3),
+                ),
+              ),
+              const SizedBox(height: 8),
+            ],
+          ],
 
           const SizedBox(height: 18),
 
