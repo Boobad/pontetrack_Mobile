@@ -216,7 +216,7 @@ class _ChefLotsTabState extends State<ChefLotsTab> {
                 dateArrivee: formatIsoDateFr(l.dateArrivee),
                 effectifInitial: l.effectifInitial,
                 effectifPresent: l.effectifPresent,
-                ageSemaines: l.ageActuelSemaines,
+                ageJours: l.ageActuelJours,
                 tauxPontePct: rel?.tauxPontePct ?? 0.0,
                 consoG: rel?.consoParSujetG ?? 0.0,
                 phase: l.phase,
@@ -319,7 +319,7 @@ class _ChefLotsTabState extends State<ChefLotsTab> {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  '${lot.batimentNom} • ${lot.souche} (${lot.ageSemaines} sem.)',
+                  '${lot.batimentNom} • ${lot.souche} (${formatAgeLotCourt(lot.ageJours)})',
                   style: TextStyle(fontSize: 13, color: Colors.grey.shade700),
                 ),
                 const SizedBox(height: 14),
@@ -487,7 +487,7 @@ class _ChefLotsTabState extends State<ChefLotsTab> {
                     const Divider(height: 16),
                     _InfoRow(label: 'Date de mise en place', value: lot.dateArrivee),
                     const Divider(height: 16),
-                    _InfoRow(label: 'Âge actuel', value: '${lot.ageSemaines} semaines'),
+                    _InfoRow(label: 'Âge actuel', value: formatAgeLotLong(lot.ageJours)),
                     const Divider(height: 16),
                     _InfoRow(
                       label: 'Effectif présent / initial',
@@ -563,7 +563,8 @@ class _ChefLotsTabState extends State<ChefLotsTab> {
     final freeBats = _batiments.where((b) => b.statut == 'LIBRE').toList();
     final codeCtrl = TextEditingController(text: 'LOT-${DateTime.now().year}-${(_lots.length + 1).toString().padLeft(2, '0')}');
     final effCtrl = TextEditingController(text: '1200');
-    final ageCtrl = TextEditingController(text: '18');
+    final ageCtrl = TextEditingController(text: '1');
+    bool ageEnJours = true;
     SoucheModel selectedSouche = _souches.first;
     String selectedPhase = 'DEMARRAGE';
     _ChefBatiment selectedBat = freeBats.isNotEmpty ? freeBats.first : _batiments.first;
@@ -661,29 +662,49 @@ class _ChefLotsTabState extends State<ChefLotsTab> {
                     },
                   ),
                   const SizedBox(height: 12),
+                  TextField(
+                    controller: effCtrl,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(
+                      labelText: 'Effectif initial',
+                      prefixIcon: Icon(Icons.groups_outlined),
+                    ),
+                    onChanged: (_) => setModalState(() {}),
+                  ),
+                  const SizedBox(height: 12),
                   Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
                     children: [
                       Expanded(
+                        flex: 5,
                         child: TextField(
-                          controller: effCtrl,
+                          controller: ageCtrl,
                           keyboardType: TextInputType.number,
-                          decoration: const InputDecoration(
-                            labelText: 'Effectif initial',
-                            prefixIcon: Icon(Icons.groups_outlined),
+                          decoration: InputDecoration(
+                            labelText: ageEnJours ? 'Âge (jours)' : 'Âge (sem.)',
+                            hintText: ageEnJours ? 'Ex : 1, 2, 3, 6' : 'Ex : 18',
+                            prefixIcon: const Icon(Icons.calendar_today_outlined),
                           ),
                           onChanged: (_) => setModalState(() {}),
                         ),
                       ),
                       const SizedBox(width: 10),
                       Expanded(
-                        child: TextField(
-                          controller: ageCtrl,
-                          keyboardType: TextInputType.number,
-                          decoration: const InputDecoration(
-                            labelText: 'Âge (sem.)',
-                            prefixIcon: Icon(Icons.calendar_today_outlined),
-                          ),
-                          onChanged: (_) => setModalState(() {}),
+                        flex: 6,
+                        child: LotAgeUnitToggle(
+                          isJours: ageEnJours,
+                          onChanged: (enJours) {
+                            if (enJours == ageEnJours) return;
+                            setModalState(() {
+                              ageEnJours = enJours;
+                              final cur = int.tryParse(ageCtrl.text.trim()) ?? 0;
+                              if (enJours) {
+                                ageCtrl.text = cur <= 0 ? '1' : '${cur * 7}';
+                              } else {
+                                ageCtrl.text = cur < 7 ? '1' : '${cur ~/ 7}';
+                              }
+                            });
+                          },
                         ),
                       ),
                     ],
@@ -692,13 +713,15 @@ class _ChefLotsTabState extends State<ChefLotsTab> {
                   Builder(
                     builder: (_) {
                       final effVal = int.tryParse(effCtrl.text.trim()) ?? 0;
-                      final ageVal = int.tryParse(ageCtrl.text.trim()) ?? 0;
+                      final rawAge = int.tryParse(ageCtrl.text.trim()) ?? 0;
+                      final ageJoursVal = ageEnJours ? rawAge : rawAge * 7;
+                      final ageSemVal = ageJoursVal ~/ 7;
                       return LotCapacityHintBanner(
                         batimentCode: selectedBat.code,
                         capaciteAdulte: selectedBat.capaciteMax,
                         occupantsActuels: selectedBat.occupants,
                         effectifDemande: effVal,
-                        ageSemaines: ageVal,
+                        ageSemaines: ageSemVal,
                       );
                     },
                   ),
@@ -732,8 +755,10 @@ class _ChefLotsTabState extends State<ChefLotsTab> {
                   Builder(
                     builder: (_) {
                       final effVal = int.tryParse(effCtrl.text.trim()) ?? 0;
-                      final ageVal = int.tryParse(ageCtrl.text.trim()) ?? 0;
-                      final maxCap = capaciteAutoriseeParAge(selectedBat.capaciteMax, ageVal);
+                      final rawAge = int.tryParse(ageCtrl.text.trim()) ?? 0;
+                      final ageJoursVal = ageEnJours ? rawAge : rawAge * 7;
+                      final ageSemVal = ageJoursVal ~/ 7;
+                      final maxCap = capaciteAutoriseeParAge(selectedBat.capaciteMax, ageSemVal);
                       final placesRest = (maxCap - selectedBat.occupants).clamp(0, 999999);
                       final overCap = effVal <= 0 || effVal > placesRest;
                       return SizedBox(
@@ -744,7 +769,8 @@ class _ChefLotsTabState extends State<ChefLotsTab> {
                               : () async {
                                   final code = codeCtrl.text.trim();
                                   final eff = int.tryParse(effCtrl.text.trim()) ?? 1000;
-                                  final age = int.tryParse(ageCtrl.text.trim()) ?? 0;
+                                  final raw = int.tryParse(ageCtrl.text.trim()) ?? 0;
+                                  final ageJours = ageEnJours ? raw : raw * 7;
                                   if (code.isEmpty) return;
 
                                   final authVm = context.read<AuthViewModel>();
@@ -763,7 +789,7 @@ class _ChefLotsTabState extends State<ChefLotsTab> {
                                           dateArrivee: formatIsoDateFr(todayIsoDate()),
                                           effectifInitial: eff,
                                           effectifPresent: eff,
-                                          ageSemaines: age,
+                                          ageJours: ageJours,
                                           tauxPontePct: selectedPhase == 'DEMARRAGE' ? 0.0 : 82.0,
                                           consoG: selectedPhase == 'DEMARRAGE' ? 75.0 : 112.0,
                                           phase: selectedPhase,
@@ -791,7 +817,8 @@ class _ChefLotsTabState extends State<ChefLotsTab> {
                                         codeLot: code,
                                         dateArrivee: todayIsoDate(),
                                         effectifInitial: eff,
-                                        ageInitialSemaines: age,
+                                        ageInitialSemaines: ageEnJours ? 0 : raw,
+                                        ageInitialJours: ageEnJours ? raw : 0,
                                       );
                                       if (created.phase != selectedPhase) {
                                         await repo.updatePhaseLot(fermeId, created.id, selectedPhase);
@@ -859,6 +886,7 @@ class _ChefLotsTabState extends State<ChefLotsTab> {
       sourceBatimentCode: lot.batimentCode,
       effectifPresent: lot.effectifPresent,
       ageSemaines: lot.ageSemaines,
+      ageJours: lot.ageJours,
       batiments: options,
       onSubmit: (submission) async {
         final authVm = context.read<AuthViewModel>();
@@ -880,7 +908,7 @@ class _ChefLotsTabState extends State<ChefLotsTab> {
                 dateArrivee: lot.dateArrivee,
                 effectifInitial: lot.effectifInitial,
                 effectifPresent: lot.effectifPresent,
-                ageSemaines: lot.ageSemaines,
+                ageJours: lot.ageJours,
                 tauxPontePct: lot.tauxPontePct,
                 consoG: lot.consoG,
                 phase: lot.phase,
@@ -904,7 +932,7 @@ class _ChefLotsTabState extends State<ChefLotsTab> {
                 dateArrivee: lot.dateArrivee,
                 effectifInitial: (lot.effectifInitial - submission.quantite).clamp(rest, 999999),
                 effectifPresent: rest,
-                ageSemaines: lot.ageSemaines,
+                ageJours: lot.ageJours,
                 tauxPontePct: lot.tauxPontePct,
                 consoG: lot.consoG,
                 phase: lot.phase,
@@ -923,7 +951,7 @@ class _ChefLotsTabState extends State<ChefLotsTab> {
                   dateArrivee: lot.dateArrivee,
                   effectifInitial: submission.quantite,
                   effectifPresent: submission.quantite,
-                  ageSemaines: lot.ageSemaines,
+                  ageJours: lot.ageJours,
                   tauxPontePct: lot.tauxPontePct,
                   consoG: lot.consoG,
                   phase: lot.phase,
@@ -1465,9 +1493,9 @@ class _LotCard extends StatelessWidget {
                   child: _MetricTile(
                     label: 'Ponte / Âge',
                     value: lot.phase == 'DEMARRAGE'
-                        ? '${lot.ageSemaines} sem.'
+                        ? formatAgeLotCourt(lot.ageJours)
                         : '${lot.tauxPontePct.toStringAsFixed(1)} %',
-                    sub: '${lot.ageSemaines} semaines',
+                    sub: formatAgeLotLong(lot.ageJours),
                   ),
                 ),
                 const SizedBox(width: 8),
@@ -1779,13 +1807,14 @@ class _ChefLot {
     required this.dateArrivee,
     required this.effectifInitial,
     required this.effectifPresent,
-    required this.ageSemaines,
+    int? ageSemaines,
+    int? ageJours,
     required this.tauxPontePct,
     required this.consoG,
     required this.phase,
     this.alerteCapacite = false,
     this.messageCapacite,
-  });
+  }) : ageJours = ageJours ?? ((ageSemaines ?? 0) * 7);
 
   final int id;
   final int batimentId;
@@ -1796,12 +1825,14 @@ class _ChefLot {
   final String dateArrivee;
   final int effectifInitial;
   final int effectifPresent;
-  final int ageSemaines;
+  final int ageJours;
   final double tauxPontePct;
   final double consoG;
   final String phase;
   final bool alerteCapacite;
   final String? messageCapacite;
+
+  int get ageSemaines => ageJours ~/ 7;
 
   _ChefLot copyWith({String? phase}) {
     return _ChefLot(
@@ -1814,7 +1845,7 @@ class _ChefLot {
       dateArrivee: dateArrivee,
       effectifInitial: effectifInitial,
       effectifPresent: effectifPresent,
-      ageSemaines: ageSemaines,
+      ageJours: ageJours,
       tauxPontePct: tauxPontePct,
       consoG: consoG,
       phase: phase ?? this.phase,

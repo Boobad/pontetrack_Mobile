@@ -79,11 +79,14 @@ class LotModel {
     required this.effectifPresent,
     required this.ageInitialSemaines,
     required this.ageActuelSemaines,
+    int? ageInitialJours,
+    int? ageActuelJours,
     this.fournisseur,
     this.coutAchat,
     required this.phase,
     this.dateCloture,
-  });
+  })  : ageInitialJours = ageInitialJours ?? ageInitialSemaines * 7,
+        ageActuelJours = ageActuelJours ?? ageActuelSemaines * 7;
 
   final int id;
   final int fermeId;
@@ -102,6 +105,8 @@ class LotModel {
   final int effectifPresent;
   final int ageInitialSemaines;
   final int ageActuelSemaines;
+  final int ageInitialJours;
+  final int ageActuelJours;
   final String? fournisseur;
   final double? coutAchat;
   final String phase; // DEMARRAGE | ENTREE_PONTE | PIC_PONTE | REFORME | CLOTURE
@@ -133,6 +138,8 @@ class LotModel {
       effectifPresent: (json['effectifPresent'] as num?)?.toInt() ?? 0,
       ageInitialSemaines: (json['ageInitialSemaines'] as num?)?.toInt() ?? 0,
       ageActuelSemaines: ageActuel,
+      ageInitialJours: (json['ageInitialJours'] as num?)?.toInt(),
+      ageActuelJours: (json['ageActuelJours'] as num?)?.toInt(),
       fournisseur: json['fournisseur']?.toString(),
       coutAchat: (json['coutAchat'] as num?)?.toDouble(),
       phase: json['phase']?.toString() ?? 'DEMARRAGE',
@@ -462,6 +469,42 @@ String libelleTrancheCapacite(int ageSemaines) {
   if (ageSemaines < 4) return 'Poussins de moins d\'1 mois';
   if (ageSemaines < 8) return 'Poussins entre 1 et 2 mois';
   return 'Poules de 2 mois et plus';
+}
+
+/// Formate un âge en jours de manière courte et naturelle :
+/// - < 7 jours   : "1 jour", "3 jours", "6 jours"
+/// - 1 à 7 sem.  : "2 sem." ou "2 sem. 3j"
+/// - >= 8 sem.   : "18 sem."
+String formatAgeLotCourt(int ageJours) {
+  final j = ageJours < 0 ? 0 : ageJours;
+  if (j < 7) {
+    return j <= 1 ? '$j jour' : '$j jours';
+  }
+  final sem = j ~/ 7;
+  final reste = j % 7;
+  if (sem < 8 && reste > 0) {
+    return '$sem sem. ${reste}j';
+  }
+  return '$sem sem.';
+}
+
+/// Formate un âge en jours en texte complet pour les écrans de détail :
+/// - < 7 jours   : "1 jour", "4 jours"
+/// - 1 à 7 sem.  : "2 semaines et 3 jours"
+/// - >= 8 sem.   : "18 semaines"
+String formatAgeLotLong(int ageJours) {
+  final j = ageJours < 0 ? 0 : ageJours;
+  if (j < 7) {
+    return j <= 1 ? '$j jour' : '$j jours';
+  }
+  final sem = j ~/ 7;
+  final reste = j % 7;
+  final semText = sem == 1 ? '1 semaine' : '$sem semaines';
+  if (sem < 8 && reste > 0) {
+    final jourText = reste == 1 ? '1 jour' : '$reste jours';
+    return '$semText et $jourText';
+  }
+  return semText;
 }
 
 /// Extrait le moment `[Matin]`, `[Midi]` ou `[Soir]` stocké au début du commentaire.

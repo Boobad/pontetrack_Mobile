@@ -132,7 +132,8 @@ class ElevageRepository {
     required String codeLot,
     required String dateArrivee,
     required int effectifInitial,
-    required int ageInitialSemaines,
+    int ageInitialSemaines = 0,
+    int ageInitialJours = 0,
     String? fournisseur,
     double? coutAchat,
   }) async {
@@ -146,6 +147,7 @@ class ElevageRepository {
           'dateArrivee': dateArrivee,
           'effectifInitial': effectifInitial,
           'ageInitialSemaines': ageInitialSemaines,
+          'ageInitialJours': ageInitialJours,
           if (fournisseur != null && fournisseur.trim().isNotEmpty)
             'fournisseur': fournisseur.trim(),
           'coutAchat': ?coutAchat,

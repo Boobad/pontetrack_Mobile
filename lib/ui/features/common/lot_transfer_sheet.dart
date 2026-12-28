@@ -34,6 +34,78 @@ class TransferFormSubmission {
   final String? nouveauCodeLot;
 }
 
+/// Sélecteur simple d'unité d'âge ("Jours" / "Semaines") lors de la création d'un lot.
+class LotAgeUnitToggle extends StatelessWidget {
+  const LotAgeUnitToggle({
+    super.key,
+    required this.isJours,
+    required this.onChanged,
+  });
+
+  final bool isJours;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(
+        color: const Color(0xFFEFF4EE),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppTheme.primaryGreen.withValues(alpha: 0.2)),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: InkWell(
+              onTap: () => onChanged(true),
+              borderRadius: BorderRadius.circular(11),
+              child: Container(
+                padding: const EdgeInsets.symmetric(vertical: 11),
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: isJours ? AppTheme.primaryGreen : Colors.transparent,
+                  borderRadius: BorderRadius.circular(11),
+                ),
+                child: Text(
+                  'Jours',
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w800,
+                    color: isJours ? Colors.white : AppTheme.primaryGreen,
+                  ),
+                ),
+              ),
+            ),
+          ),
+          Expanded(
+            child: InkWell(
+              onTap: () => onChanged(false),
+              borderRadius: BorderRadius.circular(11),
+              child: Container(
+                padding: const EdgeInsets.symmetric(vertical: 11),
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: !isJours ? AppTheme.primaryGreen : Colors.transparent,
+                  borderRadius: BorderRadius.circular(11),
+                ),
+                child: Text(
+                  'Semaines',
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w800,
+                    color: !isJours ? Colors.white : AppTheme.primaryGreen,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 /// Encadré temps réel affiché lors de la création d'un lot :
 /// explique la capacité autorisée selon l'âge (<1 mois ×4, 1-2 mois ×2, 2 mois+ ×1)
 /// et signale immédiatement en rouge si l'effectif saisi dépasse la limite.
@@ -202,9 +274,11 @@ Future<void> showLotTransferSheet({
   required String sourceBatimentCode,
   required int effectifPresent,
   required int ageSemaines,
+  int? ageJours,
   required List<TransferBatimentOption> batiments,
   required Future<String?> Function(TransferFormSubmission submission) onSubmit,
 }) async {
+  final effectiveAgeJours = ageJours ?? (ageSemaines * 7);
   final destinations = batiments
       .where((b) => b.id != sourceBatimentId && b.statut != 'MAINTENANCE')
       .toList();
@@ -277,7 +351,7 @@ Future<void> showLotTransferSheet({
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    'Actuellement $effectifPresent sujet(s) dans $sourceBatimentCode • Âge : $ageSemaines sem.',
+                    'Actuellement $effectifPresent sujet(s) dans $sourceBatimentCode • Âge : ${formatAgeLotCourt(effectiveAgeJours)}',
                     style: TextStyle(fontSize: 13, color: Colors.grey.shade700),
                   ),
                   const SizedBox(height: 14),

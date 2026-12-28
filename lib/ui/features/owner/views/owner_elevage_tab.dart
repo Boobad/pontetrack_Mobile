@@ -261,7 +261,7 @@ class _OwnerElevageTabState extends State<OwnerElevageTab> {
                 dateArrivee: formatIsoDateFr(l.dateArrivee),
                 effectifInitial: l.effectifInitial,
                 effectifPresent: l.effectifPresent,
-                ageSemaines: l.ageActuelSemaines,
+                ageJours: l.ageActuelJours,
                 tauxPontePct: rel?.tauxPontePct ?? 0.0,
                 consoG: rel?.consoParSujetG ?? 0.0,
                 coutAchat: l.coutAchat != null ? '${l.coutAchat!.toStringAsFixed(0)} FCFA' : '—',
@@ -502,7 +502,7 @@ class _OwnerElevageTabState extends State<OwnerElevageTab> {
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        '${lot.souche} • ${lot.batimentCode} (${lot.ageSemaines} sem.)',
+                        '${lot.souche} • ${lot.batimentCode} (${formatAgeLotCourt(lot.ageJours)})',
                         style: TextStyle(fontSize: 13, color: Colors.grey.shade700),
                       ),
                     ],
@@ -981,7 +981,8 @@ class _OwnerElevageTabState extends State<OwnerElevageTab> {
     final freeBats = _batiments.where((b) => b.statut == 'LIBRE').toList();
     final codeCtrl = TextEditingController(text: 'LOT-${DateTime.now().year}-${(_lots.length + 1).toString().padLeft(2, '0')}');
     final effCtrl = TextEditingController(text: '1000');
-    final ageCtrl = TextEditingController(text: '18');
+    final ageCtrl = TextEditingController(text: '1');
+    bool ageEnJours = true;
     final coutCtrl = TextEditingController();
     SoucheModel selectedSouche = _souches.first;
     _MockBatiment selectedBat = freeBats.isNotEmpty ? freeBats.first : _batiments.first;
@@ -1049,23 +1050,45 @@ class _OwnerElevageTabState extends State<OwnerElevageTab> {
                   },
                 ),
                 const SizedBox(height: 12),
+                TextField(
+                  controller: effCtrl,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(labelText: 'Effectif initial'),
+                  onChanged: (_) => setModalState(() {}),
+                ),
+                const SizedBox(height: 12),
                 Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
                     Expanded(
-                      child: TextField(
-                        controller: effCtrl,
-                        keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(labelText: 'Effectif initial'),
-                        onChanged: (_) => setModalState(() {}),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
+                      flex: 5,
                       child: TextField(
                         controller: ageCtrl,
                         keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(labelText: 'Âge (sem.)'),
+                        decoration: InputDecoration(
+                          labelText: ageEnJours ? 'Âge (jours)' : 'Âge (sem.)',
+                          hintText: ageEnJours ? 'Ex : 1, 2, 3, 6' : 'Ex : 18',
+                        ),
                         onChanged: (_) => setModalState(() {}),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      flex: 6,
+                      child: LotAgeUnitToggle(
+                        isJours: ageEnJours,
+                        onChanged: (enJours) {
+                          if (enJours == ageEnJours) return;
+                          setModalState(() {
+                            ageEnJours = enJours;
+                            final cur = int.tryParse(ageCtrl.text.trim()) ?? 0;
+                            if (enJours) {
+                              ageCtrl.text = cur <= 0 ? '1' : '${cur * 7}';
+                            } else {
+                              ageCtrl.text = cur < 7 ? '1' : '${cur ~/ 7}';
+                            }
+                          });
+                        },
                       ),
                     ),
                   ],
@@ -1074,13 +1097,15 @@ class _OwnerElevageTabState extends State<OwnerElevageTab> {
                 Builder(
                   builder: (_) {
                     final effVal = int.tryParse(effCtrl.text.trim()) ?? 0;
-                    final ageVal = int.tryParse(ageCtrl.text.trim()) ?? 0;
+                    final rawAge = int.tryParse(ageCtrl.text.trim()) ?? 0;
+                    final ageJoursVal = ageEnJours ? rawAge : rawAge * 7;
+                    final ageSemVal = ageJoursVal ~/ 7;
                     return LotCapacityHintBanner(
                       batimentCode: selectedBat.code,
                       capaciteAdulte: selectedBat.capaciteMax,
                       occupantsActuels: selectedBat.occupants,
                       effectifDemande: effVal,
-                      ageSemaines: ageVal,
+                      ageSemaines: ageSemVal,
                     );
                   },
                 ),
@@ -1097,8 +1122,10 @@ class _OwnerElevageTabState extends State<OwnerElevageTab> {
                 Builder(
                   builder: (_) {
                     final effVal = int.tryParse(effCtrl.text.trim()) ?? 0;
-                    final ageVal = int.tryParse(ageCtrl.text.trim()) ?? 0;
-                    final maxCap = capaciteAutoriseeParAge(selectedBat.capaciteMax, ageVal);
+                    final rawAge = int.tryParse(ageCtrl.text.trim()) ?? 0;
+                    final ageJoursVal = ageEnJours ? rawAge : rawAge * 7;
+                    final ageSemVal = ageJoursVal ~/ 7;
+                    final maxCap = capaciteAutoriseeParAge(selectedBat.capaciteMax, ageSemVal);
                     final placesRest = (maxCap - selectedBat.occupants).clamp(0, 999999);
                     final overCap = effVal <= 0 || effVal > placesRest;
                     return ElevatedButton(
@@ -1107,7 +1134,8 @@ class _OwnerElevageTabState extends State<OwnerElevageTab> {
                           : () async {
                               final code = codeCtrl.text.trim().isEmpty ? 'LOT-NEW' : codeCtrl.text.trim();
                               final eff = int.tryParse(effCtrl.text) ?? 1000;
-                              final age = int.tryParse(ageCtrl.text) ?? 0;
+                              final raw = int.tryParse(ageCtrl.text) ?? 0;
+                              final ageJours = ageEnJours ? raw : raw * 7;
                               final cout = double.tryParse(coutCtrl.text.trim().replaceAll(' ', ''));
                               final authVm = context.read<AuthViewModel>();
 
@@ -1125,7 +1153,7 @@ class _OwnerElevageTabState extends State<OwnerElevageTab> {
                                       dateArrivee: formatIsoDateFr(todayIsoDate()),
                                       effectifInitial: eff,
                                       effectifPresent: eff,
-                                      ageSemaines: age,
+                                      ageJours: ageJours,
                                       tauxPontePct: 0,
                                       consoG: 90,
                                       coutAchat: cout != null ? '${cout.toStringAsFixed(0)} FCFA' : '—',
@@ -1149,7 +1177,8 @@ class _OwnerElevageTabState extends State<OwnerElevageTab> {
                                         codeLot: code,
                                         dateArrivee: todayIsoDate(),
                                         effectifInitial: eff,
-                                        ageInitialSemaines: age,
+                                        ageInitialSemaines: ageEnJours ? 0 : raw,
+                                        ageInitialJours: ageEnJours ? raw : 0,
                                         coutAchat: cout,
                                       );
                                   if (!ctx.mounted) return;
@@ -1211,6 +1240,7 @@ class _OwnerElevageTabState extends State<OwnerElevageTab> {
       sourceBatimentCode: lot.batimentCode,
       effectifPresent: lot.effectifPresent,
       ageSemaines: lot.ageSemaines,
+      ageJours: lot.ageJours,
       batiments: options,
       onSubmit: (submission) async {
         final authVm = context.read<AuthViewModel>();
@@ -1249,7 +1279,7 @@ class _OwnerElevageTabState extends State<OwnerElevageTab> {
                   dateArrivee: lot.dateArrivee,
                   effectifInitial: submission.quantite,
                   effectifPresent: submission.quantite,
-                  ageSemaines: lot.ageSemaines,
+                  ageJours: lot.ageJours,
                   tauxPontePct: lot.tauxPontePct,
                   consoG: lot.consoG,
                   coutAchat: '—',
@@ -1713,14 +1743,15 @@ class _MockLot {
     required this.dateArrivee,
     required this.effectifInitial,
     required this.effectifPresent,
-    required this.ageSemaines,
+    int? ageSemaines,
+    int? ageJours,
     required this.tauxPontePct,
     required this.consoG,
     required this.coutAchat,
     required this.phase,
     this.alerteCapacite = false,
     this.messageCapacite,
-  });
+  }) : ageJours = ageJours ?? ((ageSemaines ?? 0) * 7);
 
   final int id;
   int batimentId;
@@ -1731,13 +1762,15 @@ class _MockLot {
   final String dateArrivee;
   final int effectifInitial;
   int effectifPresent;
-  final int ageSemaines;
+  final int ageJours;
   final double tauxPontePct;
   final double consoG;
   final String coutAchat;
   String phase;
   final bool alerteCapacite;
   final String? messageCapacite;
+
+  int get ageSemaines => ageJours ~/ 7;
 }
 
 class _MockReleve {
