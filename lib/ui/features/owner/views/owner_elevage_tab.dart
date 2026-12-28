@@ -24,11 +24,6 @@ class _OwnerElevageTabState extends State<OwnerElevageTab> {
   bool _hasLoadedOnce = false;
   String? _error;
 
-  List<SoucheModel> _souches = const [
-    SoucheModel(id: 1, nom: 'ISA Brown'),
-    SoucheModel(id: 2, nom: 'Lohmann Brown'),
-  ];
-
   final List<_MockBatiment> _batiments = [
     _MockBatiment(
       id: 1,
@@ -205,14 +200,12 @@ class _OwnerElevageTabState extends State<OwnerElevageTab> {
       final results = await Future.wait<dynamic>([
         repo.listBatiments(fermeId),
         repo.listLots(fermeId, actifsSeulement: false),
-        repo.listSouches(),
         repo.listReleves(fermeId).catchError((_) => <ReleveModel>[]),
       ]);
 
       final batiments = results[0] as List<BatimentModel>;
       final lots = results[1] as List<LotModel>;
-      final souches = results[2] as List<SoucheModel>;
-      final releves = results[3] as List<ReleveModel>;
+      final releves = results[2] as List<ReleveModel>;
 
       final latestReleveByLot = <int, ReleveModel>{};
       for (final r in releves) {
@@ -230,7 +223,6 @@ class _OwnerElevageTabState extends State<OwnerElevageTab> {
 
       if (!mounted) return;
       setState(() {
-        if (souches.isNotEmpty) _souches = souches;
         _batiments
           ..clear()
           ..addAll(
@@ -982,11 +974,11 @@ class _OwnerElevageTabState extends State<OwnerElevageTab> {
     }
     final freeBats = _batiments.where((b) => b.statut == 'LIBRE').toList();
     final codeCtrl = TextEditingController(text: 'LOT-${DateTime.now().year}-${(_lots.length + 1).toString().padLeft(2, '0')}');
+    final typePouletCtrl = TextEditingController();
     final effCtrl = TextEditingController(text: '1000');
     final ageCtrl = TextEditingController(text: '1');
     bool ageEnJours = true;
     final coutCtrl = TextEditingController();
-    SoucheModel selectedSouche = _souches.first;
     _MockBatiment selectedBat = freeBats.isNotEmpty ? freeBats.first : _batiments.first;
     bool saving = false;
 
@@ -1033,23 +1025,14 @@ class _OwnerElevageTabState extends State<OwnerElevageTab> {
                   },
                 ),
                 const SizedBox(height: 12),
-                DropdownButtonFormField<int>(
-                  initialValue: selectedSouche.id,
-                  isExpanded: true,
-                  decoration: const InputDecoration(labelText: 'Souche'),
-                  items: _souches
-                      .map(
-                        (s) => DropdownMenuItem(
-                          value: s.id,
-                          child: Text(s.nom, overflow: TextOverflow.ellipsis),
-                        ),
-                      )
-                      .toList(),
-                  onChanged: (v) {
-                    if (v != null) {
-                      setModalState(() => selectedSouche = _souches.firstWhere((s) => s.id == v));
-                    }
-                  },
+                TextField(
+                  controller: typePouletCtrl,
+                  textCapitalization: TextCapitalization.words,
+                  decoration: const InputDecoration(
+                    labelText: 'Type de poulet',
+                    hintText: 'Ex : Pondeuse rousse, Hy-Line, Poulet local...',
+                  ),
+                  onChanged: (_) => setModalState(() {}),
                 ),
                 const SizedBox(height: 12),
                 TextField(
@@ -1129,12 +1112,15 @@ class _OwnerElevageTabState extends State<OwnerElevageTab> {
                     final ageSemVal = ageJoursVal ~/ 7;
                     final maxCap = capaciteAutoriseeParAge(selectedBat.capaciteMax, ageSemVal);
                     final placesRest = (maxCap - selectedBat.occupants).clamp(0, 999999);
-                    final overCap = effVal <= 0 || effVal > placesRest;
+                    final typePouletVal = typePouletCtrl.text.trim();
+                    final overCap = effVal <= 0 || effVal > placesRest || typePouletVal.isEmpty;
                     return ElevatedButton(
                       onPressed: (saving || overCap)
                           ? null
                           : () async {
                               final code = codeCtrl.text.trim().isEmpty ? 'LOT-NEW' : codeCtrl.text.trim();
+                              final typePoulet = typePouletCtrl.text.trim();
+                              if (typePoulet.isEmpty) return;
                               final eff = int.tryParse(effCtrl.text) ?? 1000;
                               final raw = int.tryParse(ageCtrl.text) ?? 0;
                               final ageJours = ageEnJours ? raw : raw * 7;
@@ -1151,7 +1137,7 @@ class _OwnerElevageTabState extends State<OwnerElevageTab> {
                                       codeLot: code,
                                       batimentCode: selectedBat.code,
                                       batimentNom: selectedBat.nom,
-                                      souche: selectedSouche.nom,
+                                      souche: typePoulet,
                                       dateArrivee: formatIsoDateFr(todayIsoDate()),
                                       effectifInitial: eff,
                                       effectifPresent: eff,
@@ -1175,7 +1161,7 @@ class _OwnerElevageTabState extends State<OwnerElevageTab> {
                                   await context.read<ElevageRepository>().createLot(
                                         fermeId,
                                         batimentId: selectedBat.id,
-                                        soucheId: selectedSouche.id,
+                                        typePoulet: typePoulet,
                                         codeLot: code,
                                         dateArrivee: todayIsoDate(),
                                         effectifInitial: eff,
@@ -1205,7 +1191,7 @@ class _OwnerElevageTabState extends State<OwnerElevageTab> {
                                 context,
                                 title: 'Nouvelle bande créée !',
                                 subtitle: '$code • ${selectedBat.nom}',
-                                highlight: '$eff poules (${selectedSouche.nom})',
+                                highlight: '$eff sujets ($typePoulet)',
                                 icon: Icons.egg_rounded,
                               );
                             },

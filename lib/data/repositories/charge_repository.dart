@@ -34,7 +34,8 @@ class ChargeRepository {
   Future<ChargeModel> createCharge(
     int fermeId, {
     int? lotId,
-    required String categorie,
+    String categorie = 'AUTRE',
+    String? categoriePersonnalisee,
     required String libelle,
     required double montant,
     String? dateDepenseIso,
@@ -45,6 +46,8 @@ class ChargeRepository {
         data: {
           'lotId': ?lotId,
           'categorie': categorie,
+          if (categoriePersonnalisee != null && categoriePersonnalisee.trim().isNotEmpty)
+            'categoriePersonnalisee': categoriePersonnalisee.trim(),
           'libelle': libelle.trim(),
           'montant': montant,
           'dateDepense': ?dateDepenseIso,

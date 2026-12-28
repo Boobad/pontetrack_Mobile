@@ -133,7 +133,8 @@ class ElevageRepository {
   Future<LotModel> createLot(
     int fermeId, {
     required int batimentId,
-    required int soucheId,
+    int? soucheId,
+    String? typePoulet,
     required String codeLot,
     required String dateArrivee,
     required int effectifInitial,
@@ -147,7 +148,9 @@ class ElevageRepository {
         '/api/fermes/$fermeId/lots/creer',
         data: {
           'batimentId': batimentId,
-          'soucheId': soucheId,
+          'soucheId': ?soucheId,
+          if (typePoulet != null && typePoulet.trim().isNotEmpty)
+            'typePoulet': typePoulet.trim(),
           'codeLot': codeLot.trim(),
           'dateArrivee': dateArrivee,
           'effectifInitial': effectifInitial,

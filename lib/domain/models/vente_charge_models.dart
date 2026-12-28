@@ -219,29 +219,52 @@ class ChargeModel {
     this.lotId,
     this.codeLot,
     required this.categorie,
+    this.categoriePersonnalisee,
+    String? categorieLibelle,
     required this.libelle,
     required this.montant,
     required this.dateDepense,
     this.auteurNom,
-  });
+  }) : categorieLibelle = categorieLibelle ?? categoriePersonnalisee ?? categorie;
 
   final int id;
   final int fermeId;
   final int? lotId;
   final String? codeLot;
   final String categorie; // ALIMENT | ENERGIE | SALAIRE | SOINS_VETERINAIRES | AUTRE
+  final String? categoriePersonnalisee;
+  final String categorieLibelle;
   final String libelle;
   final double montant;
   final String dateDepense; // YYYY-MM-DD
   final String? auteurNom;
 
+  String get displayCategorie {
+    if (categoriePersonnalisee != null && categoriePersonnalisee!.trim().isNotEmpty) {
+      return categoriePersonnalisee!.trim();
+    }
+    return switch (categorie) {
+      'ALIMENT' => 'Aliment',
+      'ENERGIE' => 'Énergie / Eau',
+      'SALAIRE' => 'Salaires',
+      'SOINS_VETERINAIRES' => 'Soins vétérinaires',
+      'AUTRE' => 'Autre dépense',
+      _ => categorieLibelle,
+    };
+  }
+
   factory ChargeModel.fromJson(Map<String, dynamic> json) {
+    final cat = json['categorie']?.toString() ?? 'AUTRE';
+    final perso = json['categoriePersonnalisee']?.toString();
+    final lib = json['categorieLibelle']?.toString();
     return ChargeModel(
       id: (json['id'] as num).toInt(),
       fermeId: (json['fermeId'] as num).toInt(),
       lotId: (json['lotId'] as num?)?.toInt(),
       codeLot: json['codeLot']?.toString(),
-      categorie: json['categorie']?.toString() ?? 'AUTRE',
+      categorie: cat,
+      categoriePersonnalisee: perso,
+      categorieLibelle: lib,
       libelle: json['libelle']?.toString() ?? '',
       montant: (json['montant'] as num?)?.toDouble() ?? 0.0,
       dateDepense: json['dateDepense']?.toString() ?? '',

@@ -29,11 +29,6 @@ class _ChefLotsTabState extends State<ChefLotsTab> {
   bool _hasLoadedOnce = false;
   String? _error;
 
-  List<SoucheModel> _souches = const [
-    SoucheModel(id: 1, nom: 'ISA Brown'),
-    SoucheModel(id: 2, nom: 'Lohmann Brown'),
-  ];
-
   final List<_ChefBatiment> _batiments = [
     _ChefBatiment(
       id: 1,
@@ -158,14 +153,12 @@ class _ChefLotsTabState extends State<ChefLotsTab> {
       final results = await Future.wait<dynamic>([
         repo.listBatiments(fermeId),
         repo.listLots(fermeId, actifsSeulement: false),
-        repo.listSouches(),
         repo.listReleves(fermeId).catchError((_) => <ReleveModel>[]),
       ]);
 
       final batiments = results[0] as List<BatimentModel>;
       final lots = results[1] as List<LotModel>;
-      final souches = results[2] as List<SoucheModel>;
-      final releves = results[3] as List<ReleveModel>;
+      final releves = results[2] as List<ReleveModel>;
 
       // Dernier taux de ponte / conso connus par lot
       final latestReleveByLot = <int, ReleveModel>{};
@@ -185,7 +178,6 @@ class _ChefLotsTabState extends State<ChefLotsTab> {
 
       if (!mounted) return;
       setState(() {
-        if (souches.isNotEmpty) _souches = souches;
         _batiments
           ..clear()
           ..addAll(
@@ -485,7 +477,7 @@ class _ChefLotsTabState extends State<ChefLotsTab> {
                 ),
                 child: Column(
                   children: [
-                    _InfoRow(label: 'Souche génétique', value: lot.souche),
+                    _InfoRow(label: 'Type de poulet', value: lot.souche),
                     const Divider(height: 16),
                     _InfoRow(label: 'Date de mise en place', value: lot.dateArrivee),
                     const Divider(height: 16),
@@ -564,10 +556,10 @@ class _ChefLotsTabState extends State<ChefLotsTab> {
     }
     final freeBats = _batiments.where((b) => b.statut == 'LIBRE').toList();
     final codeCtrl = TextEditingController(text: 'LOT-${DateTime.now().year}-${(_lots.length + 1).toString().padLeft(2, '0')}');
+    final typePouletCtrl = TextEditingController();
     final effCtrl = TextEditingController(text: '1200');
     final ageCtrl = TextEditingController(text: '1');
     bool ageEnJours = true;
-    SoucheModel selectedSouche = _souches.first;
     String selectedPhase = 'DEMARRAGE';
     _ChefBatiment selectedBat = freeBats.isNotEmpty ? freeBats.first : _batiments.first;
     bool saving = false;
@@ -642,26 +634,15 @@ class _ChefLotsTabState extends State<ChefLotsTab> {
                     },
                   ),
                   const SizedBox(height: 12),
-                  DropdownButtonFormField<int>(
-                    initialValue: selectedSouche.id,
-                    isExpanded: true,
+                  TextField(
+                    controller: typePouletCtrl,
+                    textCapitalization: TextCapitalization.words,
                     decoration: const InputDecoration(
-                      labelText: 'Souche',
+                      labelText: 'Type de poulet',
+                      hintText: 'Ex : Pondeuse rousse, Hy-Line, Poulet local...',
                       prefixIcon: Icon(Icons.pets_outlined),
                     ),
-                    items: _souches
-                        .map(
-                          (s) => DropdownMenuItem(
-                            value: s.id,
-                            child: Text(s.nom, overflow: TextOverflow.ellipsis),
-                          ),
-                        )
-                        .toList(),
-                    onChanged: (v) {
-                      if (v == null) return;
-                      final found = _souches.firstWhere((s) => s.id == v);
-                      setModalState(() => selectedSouche = found);
-                    },
+                    onChanged: (_) => setModalState(() {}),
                   ),
                   const SizedBox(height: 12),
                   TextField(
@@ -762,7 +743,8 @@ class _ChefLotsTabState extends State<ChefLotsTab> {
                       final ageSemVal = ageJoursVal ~/ 7;
                       final maxCap = capaciteAutoriseeParAge(selectedBat.capaciteMax, ageSemVal);
                       final placesRest = (maxCap - selectedBat.occupants).clamp(0, 999999);
-                      final overCap = effVal <= 0 || effVal > placesRest;
+                      final typePouletVal = typePouletCtrl.text.trim();
+                      final overCap = effVal <= 0 || effVal > placesRest || typePouletVal.isEmpty;
                       return SizedBox(
                         width: double.infinity,
                         child: FilledButton.icon(
@@ -770,10 +752,11 @@ class _ChefLotsTabState extends State<ChefLotsTab> {
                               ? null
                               : () async {
                                   final code = codeCtrl.text.trim();
+                                  final typePoulet = typePouletCtrl.text.trim();
                                   final eff = int.tryParse(effCtrl.text.trim()) ?? 1000;
                                   final raw = int.tryParse(ageCtrl.text.trim()) ?? 0;
                                   final ageJours = ageEnJours ? raw : raw * 7;
-                                  if (code.isEmpty) return;
+                                  if (code.isEmpty || typePoulet.isEmpty) return;
 
                                   final authVm = context.read<AuthViewModel>();
                                   if (authVm.isPreviewMode) {
@@ -787,7 +770,7 @@ class _ChefLotsTabState extends State<ChefLotsTab> {
                                           codeLot: code,
                                           batimentCode: selectedBat.code,
                                           batimentNom: selectedBat.nom,
-                                          souche: selectedSouche.nom,
+                                          souche: typePoulet,
                                           dateArrivee: formatIsoDateFr(todayIsoDate()),
                                           effectifInitial: eff,
                                           effectifPresent: eff,
@@ -815,7 +798,7 @@ class _ChefLotsTabState extends State<ChefLotsTab> {
                                       final created = await repo.createLot(
                                         fermeId,
                                         batimentId: selectedBat.id,
-                                        soucheId: selectedSouche.id,
+                                        typePoulet: typePoulet,
                                         codeLot: code,
                                         dateArrivee: todayIsoDate(),
                                         effectifInitial: eff,
@@ -847,7 +830,7 @@ class _ChefLotsTabState extends State<ChefLotsTab> {
                                     context,
                                     title: 'Nouvelle bande créée !',
                                     subtitle: '$code • ${selectedBat.nom}',
-                                    highlight: '$eff poules (${selectedSouche.nom})',
+                                    highlight: '$eff sujets ($typePoulet)',
                                     details: 'Phase : ${_phaseLabel(selectedPhase)}',
                                     icon: Icons.egg_rounded,
                                   );

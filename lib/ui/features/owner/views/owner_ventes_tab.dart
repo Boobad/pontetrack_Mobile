@@ -194,6 +194,7 @@ class _OwnerVentesTabState extends State<OwnerVentesTab> {
               (ch) => _MockCharge(
                 id: ch.id,
                 categorie: ch.categorie,
+                categorieLabel: ch.displayCategorie,
                 libelle: ch.libelle,
                 lotCode: ch.codeLot ?? 'Ferme',
                 date: formatIsoDateFr(ch.dateDepense),
@@ -686,7 +687,7 @@ class _OwnerVentesTabState extends State<OwnerVentesTab> {
                 child: Icon(_chargeIcon(ch.categorie), color: _chargeColor(ch.categorie), size: 20),
               ),
               title: Text(ch.libelle, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
-              subtitle: Text('${ch.categorie} • ${ch.lotCode} • ${ch.date}', style: const TextStyle(fontSize: 12)),
+              subtitle: Text('${ch.displayLabel} • ${ch.lotCode} • ${ch.date}', style: const TextStyle(fontSize: 12)),
               trailing: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 crossAxisAlignment: CrossAxisAlignment.end,
@@ -732,10 +733,34 @@ class _OwnerVentesTabState extends State<OwnerVentesTab> {
   // ===========================================================================
   // MODALE DÉPENSE (Ventes & Clients sont en consultation seule pour le Propriétaire)
   // ===========================================================================
+  static const _baseChargeCategories = <String, String>{
+    'ALIMENT': 'Aliment',
+    'ENERGIE': 'Énergie / Eau',
+    'SALAIRE': 'Salaires',
+    'SOINS_VETERINAIRES': 'Soins vétérinaires',
+    'AUTRE': 'Autre dépense',
+  };
+
+  final List<String> _customCategories = [];
+
   void _openNewChargeSheet() {
     final libCtrl = TextEditingController();
     final mntCtrl = TextEditingController();
-    String cat = 'ENERGIE';
+    final customCatCtrl = TextEditingController();
+
+    // Catégories personnalisées déjà utilisées dans les dépenses existantes + session
+    final existingCustom = <String>{
+      ..._customCategories,
+      for (final c in _charges)
+        if (c.categorieLabel != null &&
+            c.categorieLabel!.isNotEmpty &&
+            !_baseChargeCategories.containsKey(c.categorieLabel) &&
+            !_baseChargeCategories.containsValue(c.categorieLabel))
+          c.categorieLabel!,
+    }.toList();
+
+    String selectedCatKey = 'ENERGIE';
+    bool addingCustomCat = false;
 
     showModalBottomSheet<void>(
       context: context,
@@ -746,89 +771,186 @@ class _OwnerVentesTabState extends State<OwnerVentesTab> {
       builder: (ctx) => Padding(
         padding: EdgeInsets.fromLTRB(20, 20, 20, MediaQuery.viewInsetsOf(ctx).bottom + 20),
         child: StatefulBuilder(
-          builder: (ctx, setModalState) => Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const Text('Nouvelle dépense', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
-              const SizedBox(height: 12),
-              DropdownButtonFormField<String>(
-                initialValue: cat,
-                isExpanded: true,
-                decoration: const InputDecoration(labelText: 'Catégorie'),
-                items: const [
-                  DropdownMenuItem(value: 'ALIMENT', child: Text('Aliment')),
-                  DropdownMenuItem(value: 'ENERGIE', child: Text('Énergie / Eau')),
-                  DropdownMenuItem(value: 'SALAIRE', child: Text('Salaires')),
-                  DropdownMenuItem(value: 'SOINS_VETERINAIRES', child: Text('Soins vétérinaires')),
-                  DropdownMenuItem(value: 'AUTRE', child: Text('Autre dépense')),
+          builder: (ctx, setModalState) => SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Text('Nouvelle dépense', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: DropdownButtonFormField<String>(
+                        initialValue: addingCustomCat ? '__NEW__' : selectedCatKey,
+                        isExpanded: true,
+                        decoration: const InputDecoration(labelText: 'Catégorie'),
+                        items: [
+                          for (final entry in _baseChargeCategories.entries)
+                            DropdownMenuItem(value: entry.key, child: Text(entry.value)),
+                          for (final custom in existingCustom)
+                            DropdownMenuItem(
+                              value: 'CUSTOM:$custom',
+                              child: Text(custom, overflow: TextOverflow.ellipsis),
+                            ),
+                          const DropdownMenuItem(
+                            value: '__NEW__',
+                            child: Text(
+                              '+ Ajouter une nouvelle catégorie...',
+                              style: TextStyle(
+                                color: AppTheme.primaryGreen,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ),
+                        ],
+                        onChanged: (v) {
+                          if (v == null) return;
+                          setModalState(() {
+                            if (v == '__NEW__') {
+                              addingCustomCat = true;
+                            } else {
+                              addingCustomCat = false;
+                              selectedCatKey = v;
+                            }
+                          });
+                        },
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    IconButton.filledTonal(
+                      tooltip: 'Nouvelle catégorie',
+                      style: IconButton.styleFrom(
+                        backgroundColor: addingCustomCat
+                            ? AppTheme.primaryGreen
+                            : AppTheme.surfaceTint,
+                        foregroundColor: addingCustomCat
+                            ? Colors.white
+                            : AppTheme.primaryGreen,
+                      ),
+                      onPressed: () => setModalState(() => addingCustomCat = !addingCustomCat),
+                      icon: Icon(addingCustomCat ? Icons.close_rounded : Icons.add_rounded),
+                    ),
+                  ],
+                ),
+                if (addingCustomCat) ...[
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: customCatCtrl,
+                    autofocus: true,
+                    textCapitalization: TextCapitalization.sentences,
+                    decoration: const InputDecoration(
+                      labelText: 'Nom de la nouvelle catégorie',
+                      hintText: 'Ex : Transport, Litière, Alvéoles vides, Gardiennage...',
+                      prefixIcon: Icon(Icons.category_outlined),
+                    ),
+                  ),
                 ],
-                onChanged: (v) => setModalState(() => cat = v ?? cat),
-              ),
-              const SizedBox(height: 12),
-              TextField(controller: libCtrl, decoration: const InputDecoration(labelText: 'Libellé de la dépense')),
-              const SizedBox(height: 12),
-              TextField(controller: mntCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Montant (FCFA)')),
-              const SizedBox(height: 18),
-              ElevatedButton(
-                style: ElevatedButton.styleFrom(backgroundColor: AppTheme.accentAmber),
-                onPressed: () async {
-                  final amt = int.tryParse(mntCtrl.text.trim()) ?? 0;
-                  final lib = libCtrl.text.trim();
-                  if (lib.isEmpty || amt <= 0) return;
+                const SizedBox(height: 12),
+                TextField(
+                  controller: libCtrl,
+                  textCapitalization: TextCapitalization.sentences,
+                  decoration: const InputDecoration(labelText: 'Libellé de la dépense'),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: mntCtrl,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(labelText: 'Montant (FCFA)'),
+                ),
+                const SizedBox(height: 18),
+                ElevatedButton(
+                  style: ElevatedButton.styleFrom(backgroundColor: AppTheme.accentAmber),
+                  onPressed: () async {
+                    final amt = int.tryParse(mntCtrl.text.trim()) ?? 0;
+                    final lib = libCtrl.text.trim();
+                    if (lib.isEmpty || amt <= 0) return;
 
-                  final authVm = context.read<AuthViewModel>();
-                  if (authVm.isPreviewMode) {
-                    setState(() {
-                      _charges.insert(
-                        0,
-                        _MockCharge(
-                          id: _charges.length + 10,
-                          categorie: cat,
-                          libelle: lib,
-                          lotCode: 'Ferme',
-                          date: formatIsoDateFr(todayIsoDate()),
-                          montant: amt,
-                        ),
-                      );
-                    });
-                    Navigator.pop(ctx);
-                  } else {
-                    final fermeId = authVm.activeFerme?.id;
-                    if (fermeId == null) return;
-                    try {
-                      await context.read<ChargeRepository>().createCharge(
-                            fermeId,
-                            categorie: cat,
-                            libelle: lib,
-                            montant: amt.toDouble(),
-                            dateDepenseIso: todayIsoDate(),
-                          );
-                      if (!ctx.mounted) return;
-                      Navigator.pop(ctx);
-                      _loadRealData();
-                    } on ApiFailure catch (e) {
-                      if (!mounted) return;
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(content: Text(e.message), backgroundColor: AppTheme.dangerRed),
-                      );
-                      return;
+                    String apiCat = 'AUTRE';
+                    String? customCatName;
+                    String displayCat;
+
+                    if (addingCustomCat) {
+                      final typed = customCatCtrl.text.trim();
+                      if (typed.isEmpty) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text('Saisissez le nom de la nouvelle catégorie.'),
+                            behavior: SnackBarBehavior.floating,
+                          ),
+                        );
+                        return;
+                      }
+                      apiCat = 'AUTRE';
+                      customCatName = typed;
+                      displayCat = typed;
+                      if (!_customCategories.contains(typed)) {
+                        _customCategories.add(typed);
+                      }
+                    } else if (selectedCatKey.startsWith('CUSTOM:')) {
+                      apiCat = 'AUTRE';
+                      customCatName = selectedCatKey.substring('CUSTOM:'.length);
+                      displayCat = customCatName;
+                    } else {
+                      apiCat = selectedCatKey;
+                      displayCat = _baseChargeCategories[selectedCatKey] ?? selectedCatKey;
                     }
-                  }
-                  if (!mounted) return;
-                  showSuccessPopup(
-                    context,
-                    title: 'Dépense enregistrée !',
-                    subtitle: lib,
-                    highlight: _formatFcfa(amt),
-                    details: 'Catégorie : $cat',
-                    icon: Icons.account_balance_wallet_rounded,
-                    color: AppTheme.accentAmber,
-                  );
-                },
-                child: const Text('Enregistrer la dépense'),
-              ),
-            ],
+
+                    final authVm = context.read<AuthViewModel>();
+                    if (authVm.isPreviewMode) {
+                      setState(() {
+                        _charges.insert(
+                          0,
+                          _MockCharge(
+                            id: _charges.length + 10,
+                            categorie: apiCat,
+                            categorieLabel: displayCat,
+                            libelle: lib,
+                            lotCode: 'Ferme',
+                            date: formatIsoDateFr(todayIsoDate()),
+                            montant: amt,
+                          ),
+                        );
+                      });
+                      Navigator.pop(ctx);
+                    } else {
+                      final fermeId = authVm.activeFerme?.id;
+                      if (fermeId == null) return;
+                      try {
+                        await context.read<ChargeRepository>().createCharge(
+                              fermeId,
+                              categorie: apiCat,
+                              categoriePersonnalisee: customCatName,
+                              libelle: lib,
+                              montant: amt.toDouble(),
+                              dateDepenseIso: todayIsoDate(),
+                            );
+                        if (!ctx.mounted) return;
+                        Navigator.pop(ctx);
+                        _loadRealData();
+                      } on ApiFailure catch (e) {
+                        if (!mounted) return;
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(content: Text(e.message), backgroundColor: AppTheme.dangerRed),
+                        );
+                        return;
+                      }
+                    }
+                    if (!mounted) return;
+                    showSuccessPopup(
+                      context,
+                      title: 'Dépense enregistrée !',
+                      subtitle: lib,
+                      highlight: _formatFcfa(amt),
+                      details: 'Catégorie : $displayCat',
+                      icon: Icons.account_balance_wallet_rounded,
+                      color: AppTheme.accentAmber,
+                    );
+                  },
+                  child: const Text('Enregistrer la dépense'),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -929,6 +1051,7 @@ class _MockCharge {
   _MockCharge({
     required this.id,
     required this.categorie,
+    this.categorieLabel,
     required this.libelle,
     required this.lotCode,
     required this.date,
@@ -937,8 +1060,14 @@ class _MockCharge {
 
   final int id;
   final String categorie;
+  final String? categorieLabel;
   final String libelle;
   final String lotCode;
   final String date;
   final int montant;
+
+  String get displayLabel {
+    if (categorieLabel != null && categorieLabel!.isNotEmpty) return categorieLabel!;
+    return _OwnerVentesTabState._baseChargeCategories[categorie] ?? categorie;
+  }
 }
