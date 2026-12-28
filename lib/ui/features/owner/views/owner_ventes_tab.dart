@@ -1,6 +1,14 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/success_popup.dart';
+import '../../../../data/repositories/charge_repository.dart';
+import '../../../../data/repositories/vente_repository.dart';
+import '../../../../data/services/api_client.dart';
+import '../../../../domain/models/elevage_models.dart';
+import '../../../../domain/models/sante_stocks_models.dart';
+import '../../../../domain/models/vente_charge_models.dart';
+import '../../auth/view_models/auth_view_model.dart';
 
 /// Page 4 du Propriétaire : Ventes & Factures, Clients & Créances, Charges d'Exploitation.
 /// Version UI-First interactive avec données de démonstration réalistes.
@@ -15,6 +23,8 @@ class _OwnerVentesTabState extends State<OwnerVentesTab> {
   int _subTabIndex = 0; // 0: Ventes, 1: Clients & Crédit, 2: Charges
   String _venteFilter = 'Toutes';
   bool _debiteursSeulement = false;
+  bool _isLoading = false;
+  String? _error;
 
   final List<_MockClient> _clients = [
     _MockClient(
@@ -49,6 +59,7 @@ class _OwnerVentesTabState extends State<OwnerVentesTab> {
 
   final List<_MockVente> _ventes = [
     _MockVente(
+      id: 1,
       numeroFacture: 'FAC-20261223-A8F1',
       date: '23/12/2026 10:15',
       clientNom: 'Éts Kouadio Distribution',
@@ -58,6 +69,7 @@ class _OwnerVentesTabState extends State<OwnerVentesTab> {
       statut: 'PARTIELLE',
     ),
     _MockVente(
+      id: 2,
       numeroFacture: 'FAC-20261222-B4C2',
       date: '22/12/2026 16:40',
       clientNom: 'Superette Plateau Express',
@@ -67,6 +79,7 @@ class _OwnerVentesTabState extends State<OwnerVentesTab> {
       statut: 'PAYEE',
     ),
     _MockVente(
+      id: 3,
       numeroFacture: 'FAC-20261221-D9E3',
       date: '21/12/2026 09:05',
       clientNom: 'Mme Bamba Alimentation',
@@ -79,6 +92,7 @@ class _OwnerVentesTabState extends State<OwnerVentesTab> {
 
   final List<_MockCharge> _charges = [
     _MockCharge(
+      id: 1,
       categorie: 'ALIMENT',
       libelle: 'Achat 1 000 kg Pondeuse Phase 1',
       lotCode: 'Ferme',
@@ -86,6 +100,7 @@ class _OwnerVentesTabState extends State<OwnerVentesTab> {
       montant: 360000,
     ),
     _MockCharge(
+      id: 2,
       categorie: 'ENERGIE',
       libelle: 'Facture électricité poulaillers décembre',
       lotCode: 'Ferme',
@@ -93,6 +108,7 @@ class _OwnerVentesTabState extends State<OwnerVentesTab> {
       montant: 85000,
     ),
     _MockCharge(
+      id: 3,
       categorie: 'SOINS_VETERINAIRES',
       libelle: 'Vaccin Newcastle + visite Dr Koné',
       lotCode: 'LOT-2026-01',
@@ -100,6 +116,7 @@ class _OwnerVentesTabState extends State<OwnerVentesTab> {
       montant: 38000,
     ),
     _MockCharge(
+      id: 4,
       categorie: 'SALAIRE',
       libelle: 'Avance salaires équipe terrain',
       lotCode: 'Ferme',
@@ -107,6 +124,92 @@ class _OwnerVentesTabState extends State<OwnerVentesTab> {
       montant: 250000,
     ),
   ];
+
+  @override
+  void initState() {
+    super.initState();
+    Future.microtask(_loadRealData);
+  }
+
+  Future<void> _loadRealData() async {
+    final authVm = context.read<AuthViewModel>();
+    if (authVm.isPreviewMode) return;
+    final fermeId = authVm.activeFerme?.id;
+    if (fermeId == null) return;
+
+    setState(() {
+      _isLoading = true;
+      _error = null;
+    });
+
+    try {
+      final venteRepo = context.read<VenteRepository>();
+      final chargeRepo = context.read<ChargeRepository>();
+      final results = await Future.wait<dynamic>([
+        venteRepo.listVentes(fermeId),
+        venteRepo.listClients(fermeId, inclureArchives: false),
+        chargeRepo.listCharges(fermeId),
+      ]);
+
+      final ventes = results[0] as List<VenteModel>;
+      final clients = results[1] as List<ClientModel>;
+      final charges = results[2] as List<ChargeModel>;
+
+      if (!mounted) return;
+      setState(() {
+        _ventes
+          ..clear()
+          ..addAll(
+            ventes.map(
+              (v) => _MockVente(
+                id: v.id,
+                numeroFacture: v.numeroFacture,
+                date: formatInstantShortFr(v.dateVente),
+                clientNom: v.clientNom,
+                resumeLignes: v.resumeLignes,
+                montantNet: v.montantNet.round(),
+                montantPaye: v.montantPaye.round(),
+                statut: v.statut,
+              ),
+            ),
+          );
+        _clients
+          ..clear()
+          ..addAll(
+            clients.map(
+              (c) => _MockClient(
+                nom: c.nom,
+                telephone: c.telephone ?? 'Non renseigné',
+                adresse: c.adresse ?? 'Non renseignée',
+                type: c.typeClient,
+                encoursCredit: c.encoursCredit.round(),
+              ),
+            ),
+          );
+        _charges
+          ..clear()
+          ..addAll(
+            charges.map(
+              (ch) => _MockCharge(
+                id: ch.id,
+                categorie: ch.categorie,
+                libelle: ch.libelle,
+                lotCode: ch.codeLot ?? 'Ferme',
+                date: formatIsoDateFr(ch.dateDepense),
+                montant: ch.montant.round(),
+              ),
+            ),
+          );
+        _isLoading = false;
+      });
+    } on ApiFailure catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _isLoading = false;
+        _error = e.message;
+      });
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -140,12 +243,31 @@ class _OwnerVentesTabState extends State<OwnerVentesTab> {
               ),
             ),
             const Divider(height: 1),
+            if (_error != null)
+              Container(
+                width: double.infinity,
+                color: Colors.red.shade50,
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                child: Row(
+                  children: [
+                    const Icon(Icons.error_outline_rounded, color: AppTheme.dangerRed, size: 18),
+                    const SizedBox(width: 8),
+                    Expanded(child: Text(_error!, style: const TextStyle(fontSize: 12.5))),
+                    TextButton(onPressed: _loadRealData, child: const Text('Réessayer')),
+                  ],
+                ),
+              ),
             Expanded(
-              child: switch (_subTabIndex) {
-                0 => _buildVentesView(),
-                1 => _buildClientsView(),
-                _ => _buildChargesView(),
-              },
+              child: _isLoading
+                  ? const Center(child: CircularProgressIndicator())
+                  : RefreshIndicator(
+                      onRefresh: _loadRealData,
+                      child: switch (_subTabIndex) {
+                        0 => _buildVentesView(),
+                        1 => _buildClientsView(),
+                        _ => _buildChargesView(),
+                      },
+                    ),
             ),
           ],
         ),
@@ -347,10 +469,32 @@ class _OwnerVentesTabState extends State<OwnerVentesTab> {
                     minimumSize: const Size(0, 40),
                     padding: const EdgeInsets.symmetric(horizontal: 12),
                   ),
-                  onPressed: () {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(content: Text('Aperçu Reçu PDF ${v.numeroFacture} prêt pour l\'étape API.')),
-                    );
+                  onPressed: () async {
+                    final authVm = context.read<AuthViewModel>();
+                    if (authVm.isPreviewMode) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(content: Text('Aperçu Reçu PDF ${v.numeroFacture} (mode démo).')),
+                      );
+                      return;
+                    }
+                    final fermeId = authVm.activeFerme?.id;
+                    if (fermeId == null) return;
+                    try {
+                      await context.read<VenteRepository>().openFacturePdf(
+                            fermeId,
+                            v.id,
+                            numeroFacture: v.numeroFacture,
+                          );
+                    } on ApiFailure catch (e) {
+                      if (!mounted) return;
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text(e.message),
+                          backgroundColor: AppTheme.dangerRed,
+                          behavior: SnackBarBehavior.floating,
+                        ),
+                      );
+                    }
                   },
                   icon: const Icon(Icons.picture_as_pdf_rounded, size: 17),
                   label: const Text('Voir le reçu PDF', style: TextStyle(fontSize: 12.5)),
@@ -550,8 +694,25 @@ class _OwnerVentesTabState extends State<OwnerVentesTab> {
                     style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5, color: AppTheme.dangerRed),
                   ),
                   InkWell(
-                    onTap: () {
-                      setState(() => _charges.remove(ch));
+                    onTap: () async {
+                      final authVm = context.read<AuthViewModel>();
+                      if (authVm.isPreviewMode) {
+                        setState(() => _charges.remove(ch));
+                      } else {
+                        final fermeId = authVm.activeFerme?.id;
+                        if (fermeId == null) return;
+                        try {
+                          await context.read<ChargeRepository>().deleteCharge(fermeId, ch.id);
+                          await _loadRealData();
+                        } on ApiFailure catch (e) {
+                          if (!mounted) return;
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(content: Text(e.message), backgroundColor: AppTheme.dangerRed),
+                          );
+                          return;
+                        }
+                      }
+                      if (!mounted) return;
                       ScaffoldMessenger.of(context).showSnackBar(
                         const SnackBar(content: Text('Charge supprimée (tracé dans le journal d\'audit).')),
                       );
@@ -609,26 +770,54 @@ class _OwnerVentesTabState extends State<OwnerVentesTab> {
               const SizedBox(height: 18),
               ElevatedButton(
                 style: ElevatedButton.styleFrom(backgroundColor: AppTheme.accentAmber),
-                onPressed: () {
-                  final amt = int.tryParse(mntCtrl.text) ?? 0;
-                  if (libCtrl.text.trim().isEmpty || amt <= 0) return;
-                  setState(() {
-                    _charges.insert(
-                      0,
-                      _MockCharge(
-                        categorie: cat,
-                        libelle: libCtrl.text.trim(),
-                        lotCode: 'Ferme',
-                        date: '23/12/2026',
-                        montant: amt,
-                      ),
-                    );
-                  });
-                  Navigator.pop(ctx);
+                onPressed: () async {
+                  final amt = int.tryParse(mntCtrl.text.trim()) ?? 0;
+                  final lib = libCtrl.text.trim();
+                  if (lib.isEmpty || amt <= 0) return;
+
+                  final authVm = context.read<AuthViewModel>();
+                  if (authVm.isPreviewMode) {
+                    setState(() {
+                      _charges.insert(
+                        0,
+                        _MockCharge(
+                          id: _charges.length + 10,
+                          categorie: cat,
+                          libelle: lib,
+                          lotCode: 'Ferme',
+                          date: formatIsoDateFr(todayIsoDate()),
+                          montant: amt,
+                        ),
+                      );
+                    });
+                    Navigator.pop(ctx);
+                  } else {
+                    final fermeId = authVm.activeFerme?.id;
+                    if (fermeId == null) return;
+                    try {
+                      await context.read<ChargeRepository>().createCharge(
+                            fermeId,
+                            categorie: cat,
+                            libelle: lib,
+                            montant: amt.toDouble(),
+                            dateDepenseIso: todayIsoDate(),
+                          );
+                      if (!ctx.mounted) return;
+                      Navigator.pop(ctx);
+                      await _loadRealData();
+                    } on ApiFailure catch (e) {
+                      if (!mounted) return;
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(content: Text(e.message), backgroundColor: AppTheme.dangerRed),
+                      );
+                      return;
+                    }
+                  }
+                  if (!mounted) return;
                   showSuccessPopup(
                     context,
                     title: 'Dépense enregistrée !',
-                    subtitle: libCtrl.text.trim(),
+                    subtitle: lib,
                     highlight: _formatFcfa(amt),
                     details: 'Catégorie : $cat',
                     icon: Icons.account_balance_wallet_rounded,
@@ -712,6 +901,7 @@ class _MockClient {
 
 class _MockVente {
   _MockVente({
+    required this.id,
     required this.numeroFacture,
     required this.date,
     required this.clientNom,
@@ -721,6 +911,7 @@ class _MockVente {
     required this.statut,
   });
 
+  final int id;
   final String numeroFacture;
   final String date;
   final String clientNom;
@@ -734,6 +925,7 @@ class _MockVente {
 
 class _MockCharge {
   _MockCharge({
+    required this.id,
     required this.categorie,
     required this.libelle,
     required this.lotCode,
@@ -741,6 +933,7 @@ class _MockCharge {
     required this.montant,
   });
 
+  final int id;
   final String categorie;
   final String libelle;
   final String lotCode;

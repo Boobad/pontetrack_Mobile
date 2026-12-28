@@ -1,6 +1,13 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/success_popup.dart';
+import '../../../../data/repositories/stock_repository.dart';
+import '../../../../data/repositories/vente_repository.dart';
+import '../../../../data/services/api_client.dart';
+import '../../../../domain/models/sante_stocks_models.dart';
+import '../../../../domain/models/vente_charge_models.dart';
+import '../../auth/view_models/auth_view_model.dart';
 
 /// Page 1 du Commercial : Ventes & Reçus PDF (100 % en Alvéoles de 30 œufs).
 /// Interface ultra-simple et rapide : choix du client, nombre d'alvéoles avec gros boutons
@@ -13,14 +20,18 @@ class CommercialVentesTab extends StatefulWidget {
 }
 
 class _CommercialVentesTabState extends State<CommercialVentesTab> {
-  static const int _prixAlveole = 2500;
+  int _prixAlveole = 2500;
+  bool _isLoading = false;
+  String? _error;
 
-  static const _clients = [
-    'Supermarché Étoile (Grossiste)',
-    'Dépôt Kaboré (Grossiste)',
-    'Boulangerie Le Soleil (Revendeur)',
-    'Mme Ouédraogo (Revendeur)',
-    'Client Comptoir (Particulier)',
+  List<ClientModel> _realClients = const [];
+
+  static const _previewClients = [
+    ClientModel(id: 1, fermeId: 1, nom: 'Supermarché Étoile', typeClient: 'GROSSISTE', encoursCredit: 0, actif: true),
+    ClientModel(id: 2, fermeId: 1, nom: 'Dépôt Kaboré', typeClient: 'GROSSISTE', encoursCredit: 170000, actif: true),
+    ClientModel(id: 3, fermeId: 1, nom: 'Boulangerie Le Soleil', typeClient: 'REVENDEUR', encoursCredit: 28000, actif: true),
+    ClientModel(id: 4, fermeId: 1, nom: 'Mme Ouédraogo', typeClient: 'REVENDEUR', encoursCredit: 45000, actif: true),
+    ClientModel(id: 5, fermeId: 1, nom: 'Client Comptoir', typeClient: 'PARTICULIER', encoursCredit: 0, actif: true),
   ];
 
   static const _modesPaiement = [
@@ -35,6 +46,7 @@ class _CommercialVentesTabState extends State<CommercialVentesTab> {
 
   final List<_CommercialVente> _ventes = [
     _CommercialVente(
+      rawId: 1,
       numeroFacture: 'FAC-2026-0145',
       clientNom: 'Supermarché Étoile',
       clientCategorie: 'Grossiste',
@@ -48,6 +60,7 @@ class _CommercialVentesTabState extends State<CommercialVentesTab> {
       statut: 'PAYEE',
     ),
     _CommercialVente(
+      rawId: 2,
       numeroFacture: 'FAC-2026-0144',
       clientNom: 'Boulangerie Le Soleil',
       clientCategorie: 'Revendeur',
@@ -61,6 +74,7 @@ class _CommercialVentesTabState extends State<CommercialVentesTab> {
       statut: 'PARTIELLE',
     ),
     _CommercialVente(
+      rawId: 3,
       numeroFacture: 'FAC-2026-0143',
       clientNom: 'Dépôt Kaboré',
       clientCategorie: 'Grossiste',
@@ -74,6 +88,7 @@ class _CommercialVentesTabState extends State<CommercialVentesTab> {
       statut: 'CREDIT',
     ),
     _CommercialVente(
+      rawId: 4,
       numeroFacture: 'FAC-2026-0142',
       clientNom: 'Client Comptoir',
       clientCategorie: 'Particulier',
@@ -87,6 +102,7 @@ class _CommercialVentesTabState extends State<CommercialVentesTab> {
       statut: 'PAYEE',
     ),
     _CommercialVente(
+      rawId: 5,
       numeroFacture: 'FAC-2026-0141',
       clientNom: 'Mme Ouédraogo',
       clientCategorie: 'Revendeur',
@@ -101,6 +117,89 @@ class _CommercialVentesTabState extends State<CommercialVentesTab> {
       motifAnnulation: 'Erreur de quantité — remplacée par FAC-2026-0144',
     ),
   ];
+
+  @override
+  void initState() {
+    super.initState();
+    Future.microtask(_loadRealData);
+  }
+
+  Future<void> _loadRealData() async {
+    final authVm = context.read<AuthViewModel>();
+    if (authVm.isPreviewMode) return;
+    final fermeId = authVm.activeFerme?.id;
+    if (fermeId == null) return;
+
+    setState(() {
+      _isLoading = true;
+      _error = null;
+    });
+
+    try {
+      final venteRepo = context.read<VenteRepository>();
+      final stockRepo = context.read<StockRepository>();
+      final results = await Future.wait<dynamic>([
+        venteRepo.listVentes(fermeId),
+        venteRepo.listClients(fermeId, inclureArchives: false),
+        stockRepo.listStocksOeufs(fermeId).catchError((_) => <StockOeufModel>[]),
+      ]);
+
+      final ventes = results[0] as List<VenteModel>;
+      final clients = results[1] as List<ClientModel>;
+      final stocks = results[2] as List<StockOeufModel>;
+
+      final clientById = {for (final c in clients) c.id: c};
+      final comm = stocks.where((s) => s.categorie == 'COMMERCIALISABLE').firstOrNull;
+      final now = DateTime.now();
+
+      String catLabel(String type) => switch (type) {
+            'GROSSISTE' => 'Grossiste',
+            'REVENDEUR' => 'Revendeur',
+            _ => 'Particulier',
+          };
+
+      final mapped = ventes.map((v) {
+        final dt = v.dateVente != null ? DateTime.tryParse(v.dateVente!)?.toLocal() : null;
+        final isToday = dt != null &&
+            dt.year == now.year &&
+            dt.month == now.month &&
+            dt.day == now.day;
+        final cl = clientById[v.clientId];
+        return _CommercialVente(
+          rawId: v.id,
+          numeroFacture: v.numeroFacture,
+          clientNom: v.clientNom,
+          clientCategorie: cl != null ? catLabel(cl.typeClient) : 'Client',
+          dateLabel: formatInstantShortFr(v.dateVente),
+          isToday: isToday,
+          alveoles: v.totalAlveoles,
+          remiseFcfa: v.remise.round(),
+          montantTotal: v.montantNet.round(),
+          montantPaye: v.montantPaye.round(),
+          modePaiement: v.lastModePaiement,
+          statut: v.statut,
+        );
+      }).toList();
+
+      if (!mounted) return;
+      setState(() {
+        _realClients = clients;
+        if (comm != null && comm.prixAlveole30 > 0) {
+          _prixAlveole = comm.prixAlveole30.round();
+        }
+        _ventes
+          ..clear()
+          ..addAll(mapped);
+        _isLoading = false;
+      });
+    } on ApiFailure catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _isLoading = false;
+        _error = e.message;
+      });
+    }
+  }
 
   List<_CommercialVente> get _scopedByPeriod {
     if (_periodIndex == 0) {
@@ -164,12 +263,25 @@ class _CommercialVentesTabState extends State<CommercialVentesTab> {
   }
 
   void _openNewVenteModal() {
-    String selectedClient = _clients.first;
+    final authVm = context.read<AuthViewModel>();
+    final availableClients = authVm.isPreviewMode ? _previewClients : _realClients;
+    if (availableClients.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Ajoutez d\'abord au moins un client dans l\'onglet Clients.'),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      return;
+    }
+
+    ClientModel selectedClient = availableClients.first;
     int alveoles = 10;
     String modePaiement = 'ESPECES';
     final remiseCtrl = TextEditingController(text: '0');
     final verseCtrl = TextEditingController(text: '${10 * _prixAlveole}');
     bool verseTouched = false;
+    bool saving = false;
 
     showModalBottomSheet<void>(
       context: context,
@@ -235,23 +347,31 @@ class _CommercialVentesTabState extends State<CommercialVentesTab> {
                       style: TextStyle(fontSize: 13, color: Colors.grey.shade700),
                     ),
                     const SizedBox(height: 14),
-                    DropdownButtonFormField<String>(
-                      initialValue: selectedClient,
+                    DropdownButtonFormField<int>(
+                      initialValue: selectedClient.id,
                       isExpanded: true,
                       decoration: const InputDecoration(
                         labelText: 'Qui achète ? (Client)',
                         prefixIcon: Icon(Icons.person_outline_rounded),
                       ),
-                      items: _clients
+                      items: availableClients
                           .map(
                             (c) => DropdownMenuItem(
-                              value: c,
-                              child: Text(c, overflow: TextOverflow.ellipsis, maxLines: 1),
+                              value: c.id,
+                              child: Text(
+                                '${c.nom} (${c.typeClient})',
+                                overflow: TextOverflow.ellipsis,
+                                maxLines: 1,
+                              ),
                             ),
                           )
                           .toList(),
                       onChanged: (v) {
-                        if (v != null) setModalState(() => selectedClient = v);
+                        if (v != null) {
+                          setModalState(
+                            () => selectedClient = availableClients.firstWhere((c) => c.id == v),
+                          );
+                        }
                       },
                     ),
                     const SizedBox(height: 16),
@@ -427,51 +547,82 @@ class _CommercialVentesTabState extends State<CommercialVentesTab> {
                     SizedBox(
                       width: double.infinity,
                       child: FilledButton.icon(
-                        onPressed: alveoles == 0
+                        onPressed: (alveoles == 0 || saving)
                             ? null
-                            : () {
+                            : () async {
                                 final paye = (int.tryParse(verseCtrl.text.trim()) ?? 0)
                                     .clamp(0, netAPayer);
-                                final statut = paye >= netAPayer
-                                    ? 'PAYEE'
-                                    : paye == 0
-                                        ? 'CREDIT'
-                                        : 'PARTIELLE';
+                                String facNum;
 
-                                final clientParts = selectedClient.split(' (');
-                                final nomClient = clientParts.first;
-                                final catClient = clientParts.length > 1
-                                    ? clientParts[1].replaceAll(')', '')
-                                    : 'Client';
+                                if (authVm.isPreviewMode) {
+                                  final statut = paye >= netAPayer
+                                      ? 'PAYEE'
+                                      : paye == 0
+                                          ? 'CREDIT'
+                                          : 'PARTIELLE';
+                                  final now = TimeOfDay.now();
+                                  final hh = now.hour.toString().padLeft(2, '0');
+                                  final mm = now.minute.toString().padLeft(2, '0');
+                                  facNum = 'FAC-2026-0${146 + _ventes.length}';
 
-                                final now = TimeOfDay.now();
-                                final hh = now.hour.toString().padLeft(2, '0');
-                                final mm = now.minute.toString().padLeft(2, '0');
-                                final facNum = 'FAC-2026-0${146 + _ventes.length}';
-
-                                setState(() {
-                                  _ventes.insert(
-                                    0,
-                                    _CommercialVente(
-                                      numeroFacture: facNum,
-                                      clientNom: nomClient,
-                                      clientCategorie: catClient,
-                                      dateLabel: 'Aujourd\'hui • $hh:$mm',
-                                      isToday: true,
-                                      alveoles: alveoles,
-                                      remiseFcfa: remise,
-                                      montantTotal: netAPayer,
-                                      montantPaye: paye,
-                                      modePaiement: modePaiement,
-                                      statut: statut,
-                                    ),
-                                  );
-                                });
-                                Navigator.pop(ctx);
+                                  setState(() {
+                                    _ventes.insert(
+                                      0,
+                                      _CommercialVente(
+                                        rawId: _ventes.length + 10,
+                                        numeroFacture: facNum,
+                                        clientNom: selectedClient.nom,
+                                        clientCategorie: selectedClient.typeClient,
+                                        dateLabel: 'Aujourd\'hui • $hh:$mm',
+                                        isToday: true,
+                                        alveoles: alveoles,
+                                        remiseFcfa: remise,
+                                        montantTotal: netAPayer,
+                                        montantPaye: paye,
+                                        modePaiement: modePaiement,
+                                        statut: statut,
+                                      ),
+                                    );
+                                  });
+                                  Navigator.pop(ctx);
+                                } else {
+                                  final fermeId = authVm.activeFerme?.id;
+                                  if (fermeId == null) return;
+                                  setModalState(() => saving = true);
+                                  try {
+                                    final created =
+                                        await context.read<VenteRepository>().createVenteAlveoles(
+                                              fermeId,
+                                              clientId: selectedClient.id,
+                                              nbAlveoles: alveoles,
+                                              prixAlveole: _prixAlveole.toDouble(),
+                                              remise: remise.toDouble(),
+                                              montantPayeInitial: paye.toDouble(),
+                                              modePaiement: modePaiement,
+                                            );
+                                    facNum = created.numeroFacture;
+                                    if (!ctx.mounted) return;
+                                    Navigator.pop(ctx);
+                                    await _loadRealData();
+                                  } on ApiFailure catch (e) {
+                                    if (!ctx.mounted) return;
+                                    setModalState(() => saving = false);
+                                    if (!mounted) return;
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(
+                                        content: Text(e.message),
+                                        backgroundColor: AppTheme.dangerRed,
+                                        behavior: SnackBarBehavior.floating,
+                                      ),
+                                    );
+                                    return;
+                                  }
+                                }
+                                if (!mounted) return;
                                 showSuccessPopup(
                                   context,
                                   title: 'Vente enregistrée !',
-                                  subtitle: '$nomClient • $facNum',
+                                  subtitle: '${selectedClient.nom} • $facNum',
                                   highlight: '$alveoles alvéole(s) • ${_formatFcfa(netAPayer)}',
                                   details: paye >= netAPayer
                                       ? 'Réglé en totalité (${_modeLabel(modePaiement)})'
@@ -480,7 +631,7 @@ class _CommercialVentesTabState extends State<CommercialVentesTab> {
                                 );
                               },
                         icon: const Icon(Icons.check_circle_rounded),
-                        label: const Text('Valider la vente'),
+                        label: Text(saving ? 'Enregistrement...' : 'Valider la vente'),
                       ),
                     ),
                   ],
@@ -574,26 +725,54 @@ class _CommercialVentesTabState extends State<CommercialVentesTab> {
                 SizedBox(
                   width: double.infinity,
                   child: FilledButton.icon(
-                    onPressed: () {
+                    onPressed: () async {
                       final encaisse = int.tryParse(montantCtrl.text.trim()) ?? 0;
                       if (encaisse <= 0) return;
 
-                      setState(() {
-                        final idx = _ventes.indexWhere((v) => v.numeroFacture == vente.numeroFacture);
-                        if (idx != -1) {
-                          final nouveauPaye = (_ventes[idx].montantPaye + encaisse)
-                              .clamp(0, _ventes[idx].montantTotal);
-                          final nextStatut = nouveauPaye >= _ventes[idx].montantTotal
-                              ? 'PAYEE'
-                              : 'PARTIELLE';
-                          _ventes[idx] = _ventes[idx].copyWith(
-                            montantPaye: nouveauPaye,
-                            modePaiement: selectedMode,
-                            statut: nextStatut,
+                      final authVm = context.read<AuthViewModel>();
+                      if (authVm.isPreviewMode) {
+                        setState(() {
+                          final idx = _ventes.indexWhere((v) => v.numeroFacture == vente.numeroFacture);
+                          if (idx != -1) {
+                            final nouveauPaye = (_ventes[idx].montantPaye + encaisse)
+                                .clamp(0, _ventes[idx].montantTotal);
+                            final nextStatut = nouveauPaye >= _ventes[idx].montantTotal
+                                ? 'PAYEE'
+                                : 'PARTIELLE';
+                            _ventes[idx] = _ventes[idx].copyWith(
+                              montantPaye: nouveauPaye,
+                              modePaiement: selectedMode,
+                              statut: nextStatut,
+                            );
+                          }
+                        });
+                        Navigator.pop(ctx);
+                      } else {
+                        final fermeId = authVm.activeFerme?.id;
+                        if (fermeId == null) return;
+                        try {
+                          await context.read<VenteRepository>().enregistrerPaiement(
+                                fermeId,
+                                vente.rawId,
+                                montant: encaisse.toDouble(),
+                                modePaiement: selectedMode,
+                              );
+                          if (!ctx.mounted) return;
+                          Navigator.pop(ctx);
+                          await _loadRealData();
+                        } on ApiFailure catch (e) {
+                          if (!mounted) return;
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(e.message),
+                              backgroundColor: AppTheme.dangerRed,
+                              behavior: SnackBarBehavior.floating,
+                            ),
                           );
+                          return;
                         }
-                      });
-                      Navigator.pop(ctx);
+                      }
+                      if (!mounted) return;
                       showSuccessPopup(
                         context,
                         title: 'Encaissement reçu !',
@@ -651,17 +830,39 @@ class _CommercialVentesTabState extends State<CommercialVentesTab> {
     );
 
     if (confirmed == true && mounted) {
-      setState(() {
-        final idx = _ventes.indexWhere((v) => v.numeroFacture == vente.numeroFacture);
-        if (idx != -1) {
-          _ventes[idx] = _ventes[idx].copyWith(
-            statut: 'ANNULEE',
-            motifAnnulation: motifCtrl.text.trim().isEmpty
-                ? 'Annulée par le Commercial'
-                : motifCtrl.text.trim(),
+      final motif = motifCtrl.text.trim().isEmpty
+          ? 'Annulée par le Commercial'
+          : motifCtrl.text.trim();
+      final authVm = context.read<AuthViewModel>();
+      if (authVm.isPreviewMode) {
+        setState(() {
+          final idx = _ventes.indexWhere((v) => v.numeroFacture == vente.numeroFacture);
+          if (idx != -1) {
+            _ventes[idx] = _ventes[idx].copyWith(
+              statut: 'ANNULEE',
+              motifAnnulation: motif,
+            );
+          }
+        });
+      } else {
+        final fermeId = authVm.activeFerme?.id;
+        if (fermeId == null) return;
+        try {
+          await context.read<VenteRepository>().annulerVente(fermeId, vente.rawId, motif: motif);
+          await _loadRealData();
+        } on ApiFailure catch (e) {
+          if (!mounted) return;
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(e.message),
+              backgroundColor: AppTheme.dangerRed,
+              behavior: SnackBarBehavior.floating,
+            ),
           );
+          return;
         }
-      });
+      }
+      if (!mounted) return;
       showSuccessPopup(
         context,
         title: 'Vente annulée',
@@ -795,15 +996,37 @@ class _CommercialVentesTabState extends State<CommercialVentesTab> {
                   Expanded(
                     child: FilledButton.icon(
                       style: FilledButton.styleFrom(minimumSize: const Size(0, 46)),
-                      onPressed: () {
+                      onPressed: () async {
+                        final authVm = context.read<AuthViewModel>();
                         Navigator.pop(ctx);
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text('Reçu ${vente.numeroFacture}.pdf prêt à partager (aperçu UI).'),
-                            backgroundColor: AppTheme.primaryGreen,
-                            behavior: SnackBarBehavior.floating,
-                          ),
-                        );
+                        if (authVm.isPreviewMode) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text('Reçu ${vente.numeroFacture}.pdf prêt à partager (aperçu UI).'),
+                              backgroundColor: AppTheme.primaryGreen,
+                              behavior: SnackBarBehavior.floating,
+                            ),
+                          );
+                          return;
+                        }
+                        final fermeId = authVm.activeFerme?.id;
+                        if (fermeId == null) return;
+                        try {
+                          await context.read<VenteRepository>().openFacturePdf(
+                                fermeId,
+                                vente.rawId,
+                                numeroFacture: vente.numeroFacture,
+                              );
+                        } on ApiFailure catch (e) {
+                          if (!mounted) return;
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(e.message),
+                              backgroundColor: AppTheme.dangerRed,
+                              behavior: SnackBarBehavior.floating,
+                            ),
+                          );
+                        }
                       },
                       icon: const Icon(Icons.download_rounded, size: 18),
                       label: const Text('Ouvrir PDF'),
@@ -820,14 +1043,31 @@ class _CommercialVentesTabState extends State<CommercialVentesTab> {
 
   @override
   Widget build(BuildContext context) {
+    if (_isLoading) {
+      return const Center(child: CircularProgressIndicator());
+    }
+
     final activePeriodVentes = _scopedByPeriod.where((v) => v.statut != 'ANNULEE').toList();
     final totalCa = activePeriodVentes.fold<int>(0, (acc, v) => acc + v.montantTotal);
     final totalEncaisse = activePeriodVentes.fold<int>(0, (acc, v) => acc + v.montantPaye);
     final totalReste = activePeriodVentes.fold<int>(0, (acc, v) => acc + v.resteAPayer);
 
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
-      children: [
+    return RefreshIndicator(
+      onRefresh: _loadRealData,
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
+        children: [
+          if (_error != null) ...[
+            Card(
+              color: Colors.red.shade50,
+              child: ListTile(
+                leading: const Icon(Icons.error_outline_rounded, color: AppTheme.dangerRed),
+                title: Text(_error!, style: const TextStyle(fontSize: 13)),
+                trailing: TextButton(onPressed: _loadRealData, child: const Text('Réessayer')),
+              ),
+            ),
+            const SizedBox(height: 10),
+          ],
         // 1. Période rapide
         SingleChildScrollView(
           scrollDirection: Axis.horizontal,
@@ -1001,6 +1241,7 @@ class _CommercialVentesTabState extends State<CommercialVentesTab> {
             const SizedBox(height: 12),
           ],
       ],
+      ),
     );
   }
 }
@@ -1298,6 +1539,7 @@ class _ReceiptRow extends StatelessWidget {
 
 class _CommercialVente {
   const _CommercialVente({
+    required this.rawId,
     required this.numeroFacture,
     required this.clientNom,
     required this.clientCategorie,
@@ -1312,6 +1554,7 @@ class _CommercialVente {
     this.motifAnnulation,
   });
 
+  final int rawId;
   final String numeroFacture;
   final String clientNom;
   final String clientCategorie;
@@ -1334,6 +1577,7 @@ class _CommercialVente {
     String? motifAnnulation,
   }) {
     return _CommercialVente(
+      rawId: rawId,
       numeroFacture: numeroFacture,
       clientNom: clientNom,
       clientCategorie: clientCategorie,

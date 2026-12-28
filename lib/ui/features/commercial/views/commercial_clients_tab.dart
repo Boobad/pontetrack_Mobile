@@ -1,6 +1,12 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/success_popup.dart';
+import '../../../../data/repositories/vente_repository.dart';
+import '../../../../data/services/api_client.dart';
+import '../../../../domain/models/sante_stocks_models.dart';
+import '../../../../domain/models/vente_charge_models.dart';
+import '../../auth/view_models/auth_view_model.dart';
 
 /// Page 2 du Commercial : Portefeuille Clients (Grossistes, Revendeurs & Particuliers).
 /// Permet la recherche, le filtrage par catégorie ou statut débiteur, l'ajout,
@@ -23,10 +29,13 @@ class _CommercialClientsTabState extends State<CommercialClientsTab> {
   final TextEditingController _searchCtrl = TextEditingController();
   String _searchQuery = '';
   String _categoryFilter = 'Tous'; // Tous | Grossistes | Revendeurs | Particuliers | Débiteurs | Archivés
+  bool _isLoading = false;
+  String? _error;
 
   final List<_ClientModel> _clients = [
     _ClientModel(
       id: 'CLI-01',
+      rawId: 1,
       nom: 'Supermarché Étoile',
       categorie: 'GROSSISTE',
       telephone: '+226 70 12 45 89',
@@ -40,6 +49,7 @@ class _CommercialClientsTabState extends State<CommercialClientsTab> {
     ),
     _ClientModel(
       id: 'CLI-02',
+      rawId: 2,
       nom: 'Dépôt Kaboré',
       categorie: 'GROSSISTE',
       telephone: '+226 78 44 10 23',
@@ -53,6 +63,7 @@ class _CommercialClientsTabState extends State<CommercialClientsTab> {
     ),
     _ClientModel(
       id: 'CLI-03',
+      rawId: 3,
       nom: 'Boulangerie Le Soleil',
       categorie: 'REVENDEUR',
       telephone: '+226 76 31 88 04',
@@ -66,6 +77,7 @@ class _CommercialClientsTabState extends State<CommercialClientsTab> {
     ),
     _ClientModel(
       id: 'CLI-04',
+      rawId: 4,
       nom: 'Mme Ouédraogo',
       categorie: 'REVENDEUR',
       telephone: '+226 71 05 92 60',
@@ -79,6 +91,7 @@ class _CommercialClientsTabState extends State<CommercialClientsTab> {
     ),
     _ClientModel(
       id: 'CLI-05',
+      rawId: 5,
       nom: 'Client Comptoir',
       categorie: 'PARTICULIER',
       telephone: 'Vente directe ferme',
@@ -92,6 +105,7 @@ class _CommercialClientsTabState extends State<CommercialClientsTab> {
     ),
     _ClientModel(
       id: 'CLI-06',
+      rawId: 6,
       nom: 'Alimentation Savane',
       categorie: 'REVENDEUR',
       telephone: '+226 70 88 00 12',
@@ -104,6 +118,80 @@ class _CommercialClientsTabState extends State<CommercialClientsTab> {
       actif: false,
     ),
   ];
+
+  @override
+  void initState() {
+    super.initState();
+    Future.microtask(_loadRealData);
+  }
+
+  Future<void> _loadRealData() async {
+    final authVm = context.read<AuthViewModel>();
+    if (authVm.isPreviewMode) return;
+    final fermeId = authVm.activeFerme?.id;
+    if (fermeId == null) return;
+
+    setState(() {
+      _isLoading = true;
+      _error = null;
+    });
+
+    try {
+      final repo = context.read<VenteRepository>();
+      final results = await Future.wait<dynamic>([
+        repo.listClients(fermeId, inclureArchives: true),
+        repo.listVentes(fermeId).catchError((_) => <VenteModel>[]),
+      ]);
+
+      final clients = results[0] as List<ClientModel>;
+      final ventes = results[1] as List<VenteModel>;
+
+      final totalByClient = <int, int>{};
+      final countByClient = <int, int>{};
+      final lastDateByClient = <int, String>{};
+      for (final v in ventes) {
+        if (v.statut == 'ANNULEE') continue;
+        totalByClient[v.clientId] = (totalByClient[v.clientId] ?? 0) + v.montantNet.round();
+        countByClient[v.clientId] = (countByClient[v.clientId] ?? 0) + 1;
+        lastDateByClient.putIfAbsent(v.clientId, () => formatInstantShortFr(v.dateVente));
+      }
+
+      if (!mounted) return;
+      setState(() {
+        _clients
+          ..clear()
+          ..addAll(
+            clients.map(
+              (c) => _ClientModel(
+                id: 'CLI-${c.id}',
+                rawId: c.id,
+                nom: c.nom,
+                categorie: c.typeClient,
+                telephone: (c.telephone != null && c.telephone!.isNotEmpty)
+                    ? c.telephone!
+                    : 'Non renseigné',
+                adresse: (c.adresse != null && c.adresse!.isNotEmpty)
+                    ? c.adresse!
+                    : 'Non renseignée',
+                plafondCredit: 0,
+                soldeDu: c.encoursCredit.round(),
+                totalAchats: totalByClient[c.id] ?? 0,
+                nbCommandes: countByClient[c.id] ?? 0,
+                derniereCommande: lastDateByClient[c.id] ?? 'Aucune commande',
+                actif: c.actif,
+              ),
+            ),
+          );
+        _isLoading = false;
+      });
+    } on ApiFailure catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _isLoading = false;
+        _error = e.message;
+      });
+    }
+  }
 
   @override
   void dispose() {
@@ -276,51 +364,92 @@ class _CommercialClientsTabState extends State<CommercialClientsTab> {
                   SizedBox(
                     width: double.infinity,
                     child: FilledButton.icon(
-                      onPressed: () {
+                      onPressed: () async {
                         final nom = nomCtrl.text.trim();
                         if (nom.isEmpty) return;
                         final tel = telCtrl.text.trim().isEmpty ? 'Non renseigné' : telCtrl.text.trim();
                         final adr = adrCtrl.text.trim().isEmpty ? 'Non renseignée' : adrCtrl.text.trim();
                         final plafond = int.tryParse(plafondCtrl.text.trim()) ?? 0;
 
-                        setState(() {
-                          if (isEdit) {
-                            final idx = _clients.indexWhere((c) => c.id == existing.id);
-                            if (idx != -1) {
-                              _clients[idx] = existing.copyWith(
-                                nom: nom,
-                                categorie: selectedCat,
-                                telephone: tel,
-                                adresse: adr,
-                                plafondCredit: plafond,
+                        final authVm = context.read<AuthViewModel>();
+                        if (authVm.isPreviewMode) {
+                          setState(() {
+                            if (isEdit) {
+                              final idx = _clients.indexWhere((c) => c.id == existing.id);
+                              if (idx != -1) {
+                                _clients[idx] = existing.copyWith(
+                                  nom: nom,
+                                  categorie: selectedCat,
+                                  telephone: tel,
+                                  adresse: adr,
+                                  plafondCredit: plafond,
+                                );
+                              }
+                            } else {
+                              _clients.insert(
+                                0,
+                                _ClientModel(
+                                  id: 'CLI-0${_clients.length + 1}',
+                                  rawId: _clients.length + 10,
+                                  nom: nom,
+                                  categorie: selectedCat,
+                                  telephone: tel,
+                                  adresse: adr,
+                                  plafondCredit: plafond,
+                                  soldeDu: 0,
+                                  totalAchats: 0,
+                                  nbCommandes: 0,
+                                  derniereCommande: 'Nouveau client',
+                                  actif: true,
+                                ),
                               );
                             }
-                          } else {
-                            _clients.insert(
-                              0,
-                              _ClientModel(
-                                id: 'CLI-0${_clients.length + 1}',
+                          });
+                          Navigator.pop(ctx);
+                        } else {
+                          final fermeId = authVm.activeFerme?.id;
+                          if (fermeId == null) return;
+                          try {
+                            final repo = context.read<VenteRepository>();
+                            if (isEdit) {
+                              await repo.updateClient(
+                                fermeId,
+                                existing.rawId,
                                 nom: nom,
-                                categorie: selectedCat,
-                                telephone: tel,
-                                adresse: adr,
-                                plafondCredit: plafond,
-                                soldeDu: 0,
-                                totalAchats: 0,
-                                nbCommandes: 0,
-                                derniereCommande: 'Nouveau client',
-                                actif: true,
+                                telephone: telCtrl.text.trim(),
+                                adresse: adrCtrl.text.trim(),
+                                typeClient: selectedCat,
+                              );
+                            } else {
+                              await repo.createClient(
+                                fermeId,
+                                nom: nom,
+                                telephone: telCtrl.text.trim(),
+                                adresse: adrCtrl.text.trim(),
+                                typeClient: selectedCat,
+                              );
+                            }
+                            if (!ctx.mounted) return;
+                            Navigator.pop(ctx);
+                            await _loadRealData();
+                          } on ApiFailure catch (e) {
+                            if (!mounted) return;
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(e.message),
+                                backgroundColor: AppTheme.dangerRed,
+                                behavior: SnackBarBehavior.floating,
                               ),
                             );
+                            return;
                           }
-                        });
-                        Navigator.pop(ctx);
+                        }
+                        if (!mounted) return;
                         showSuccessPopup(
                           context,
                           title: isEdit ? 'Client modifié !' : 'Nouveau client ajouté !',
                           subtitle: nom,
                           highlight: '${_catLabel(selectedCat)} • $tel',
-                          details: 'Crédit maximum : ${_formatFcfa(plafond)}',
                           icon: Icons.person_add_alt_1_rounded,
                         );
                       },
@@ -337,13 +466,38 @@ class _CommercialClientsTabState extends State<CommercialClientsTab> {
     );
   }
 
-  void _toggleArchive(_ClientModel client) {
-    setState(() {
-      final idx = _clients.indexWhere((c) => c.id == client.id);
-      if (idx != -1) {
-        _clients[idx] = _clients[idx].copyWith(actif: !client.actif);
+  Future<void> _toggleArchive(_ClientModel client) async {
+    final authVm = context.read<AuthViewModel>();
+    if (authVm.isPreviewMode) {
+      setState(() {
+        final idx = _clients.indexWhere((c) => c.id == client.id);
+        if (idx != -1) {
+          _clients[idx] = _clients[idx].copyWith(actif: !client.actif);
+        }
+      });
+    } else {
+      final fermeId = authVm.activeFerme?.id;
+      if (fermeId == null) return;
+      try {
+        await context.read<VenteRepository>().updateStatutClient(
+              fermeId,
+              client.rawId,
+              actif: !client.actif,
+            );
+        await _loadRealData();
+      } on ApiFailure catch (e) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(e.message),
+            backgroundColor: AppTheme.dangerRed,
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+        return;
       }
-    });
+    }
+    if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
@@ -508,13 +662,30 @@ class _CommercialClientsTabState extends State<CommercialClientsTab> {
 
   @override
   Widget build(BuildContext context) {
+    if (_isLoading) {
+      return const Center(child: CircularProgressIndicator());
+    }
+
     final activeClients = _clients.where((c) => c.actif).toList();
     final debiteursCount = activeClients.where((c) => c.soldeDu > 0).length;
     final totalCreances = activeClients.fold<int>(0, (acc, c) => acc + c.soldeDu);
 
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
-      children: [
+    return RefreshIndicator(
+      onRefresh: _loadRealData,
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
+        children: [
+          if (_error != null) ...[
+            Card(
+              color: Colors.red.shade50,
+              child: ListTile(
+                leading: const Icon(Icons.error_outline_rounded, color: AppTheme.dangerRed),
+                title: Text(_error!, style: const TextStyle(fontSize: 13)),
+                trailing: TextButton(onPressed: _loadRealData, child: const Text('Réessayer')),
+              ),
+            ),
+            const SizedBox(height: 10),
+          ],
         // 1. Bandeau Portefeuille Clients
         Container(
           padding: const EdgeInsets.all(16),
@@ -660,6 +831,7 @@ class _CommercialClientsTabState extends State<CommercialClientsTab> {
             const SizedBox(height: 10),
           ],
       ],
+      ),
     );
   }
 }
@@ -812,6 +984,7 @@ class _DetailRow extends StatelessWidget {
 class _ClientModel {
   const _ClientModel({
     required this.id,
+    required this.rawId,
     required this.nom,
     required this.categorie,
     required this.telephone,
@@ -825,6 +998,7 @@ class _ClientModel {
   });
 
   final String id;
+  final int rawId;
   final String nom;
   final String categorie;
   final String telephone;
@@ -854,6 +1028,7 @@ class _ClientModel {
   }) {
     return _ClientModel(
       id: id,
+      rawId: rawId,
       nom: nom ?? this.nom,
       categorie: categorie ?? this.categorie,
       telephone: telephone ?? this.telephone,

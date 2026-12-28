@@ -1,6 +1,12 @@
- import 'package:material_ui/material_ui.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/success_popup.dart';
+import '../../../../data/repositories/vente_repository.dart';
+import '../../../../data/services/api_client.dart';
+import '../../../../domain/models/sante_stocks_models.dart';
+import '../../../../domain/models/vente_charge_models.dart';
+import '../../auth/view_models/auth_view_model.dart';
 
 /// Page 3 du Commercial : Suivi des Créances, Relances Clients & Encaissements.
 /// Permet de visualiser les factures à crédit ou partiellement réglées, suivre les retards,
@@ -14,9 +20,12 @@ class CommercialCreancesTab extends StatefulWidget {
 
 class _CommercialCreancesTabState extends State<CommercialCreancesTab> {
   String _filter = 'Toutes'; // Toutes | En retard | Partielles | Soldées
+  bool _isLoading = false;
+  String? _error;
 
   final List<_CreanceItem> _creances = [
     _CreanceItem(
+      venteId: 3,
       numeroFacture: 'FAC-2026-0143',
       clientNom: 'Dépôt Kaboré',
       clientCategorie: 'Grossiste',
@@ -28,6 +37,7 @@ class _CommercialCreancesTabState extends State<CommercialCreancesTab> {
       derniereRelance: 'Il y a 3 jours (WhatsApp)',
     ),
     _CreanceItem(
+      venteId: 2,
       numeroFacture: 'FAC-2026-0144',
       clientNom: 'Boulangerie Le Soleil',
       clientCategorie: 'Revendeur',
@@ -39,6 +49,7 @@ class _CommercialCreancesTabState extends State<CommercialCreancesTab> {
       derniereRelance: null,
     ),
     _CreanceItem(
+      venteId: 6,
       numeroFacture: 'FAC-2026-0136',
       clientNom: 'Mme Ouédraogo',
       clientCategorie: 'Revendeur',
@@ -74,6 +85,97 @@ class _CommercialCreancesTabState extends State<CommercialCreancesTab> {
       montant: 30000,
     ),
   ];
+
+  @override
+  void initState() {
+    super.initState();
+    Future.microtask(_loadRealData);
+  }
+
+  Future<void> _loadRealData() async {
+    final authVm = context.read<AuthViewModel>();
+    if (authVm.isPreviewMode) return;
+    final fermeId = authVm.activeFerme?.id;
+    if (fermeId == null) return;
+
+    setState(() {
+      _isLoading = true;
+      _error = null;
+    });
+
+    try {
+      final repo = context.read<VenteRepository>();
+      final results = await Future.wait<dynamic>([
+        repo.listVentes(fermeId),
+        repo.listClients(fermeId, inclureArchives: true),
+      ]);
+
+      final ventes = results[0] as List<VenteModel>;
+      final clients = results[1] as List<ClientModel>;
+      final clientById = {for (final c in clients) c.id: c};
+      final now = DateTime.now();
+
+      final creanceItems = <_CreanceItem>[];
+      final logs = <({String sortKey, _EncaissementLog log})>[];
+
+      for (final v in ventes) {
+        if (v.statut == 'ANNULEE') continue;
+        final cl = clientById[v.clientId];
+        final dt = v.dateVente != null ? DateTime.tryParse(v.dateVente!)?.toLocal() : null;
+        final retard = dt != null ? now.difference(dt).inDays.clamp(0, 9999) : 0;
+
+        creanceItems.add(
+          _CreanceItem(
+            venteId: v.id,
+            numeroFacture: v.numeroFacture,
+            clientNom: v.clientNom,
+            clientCategorie: cl?.typeClient ?? 'Client',
+            telephone: cl?.telephone ?? 'Non renseigné',
+            dateVente: formatInstantShortFr(v.dateVente),
+            joursRetard: retard,
+            montantTotal: v.montantNet.round(),
+            montantPaye: v.montantPaye.round(),
+          ),
+        );
+
+        for (final p in v.paiements) {
+          final modeText = switch (p.modePaiement) {
+            'MOBILE_MONEY' => 'Mobile Money',
+            'VIREMENT' => 'Virement',
+            _ => 'Espèces',
+          };
+          logs.add((
+            sortKey: p.datePaiement ?? '',
+            log: _EncaissementLog(
+              clientNom: v.clientNom,
+              numeroFacture: v.numeroFacture,
+              mode: modeText,
+              dateLabel: formatInstantShortFr(p.datePaiement),
+              montant: p.montant.round(),
+            ),
+          ));
+        }
+      }
+      logs.sort((a, b) => b.sortKey.compareTo(a.sortKey));
+
+      if (!mounted) return;
+      setState(() {
+        _creances
+          ..clear()
+          ..addAll(creanceItems);
+        _encaissements
+          ..clear()
+          ..addAll(logs.take(15).map((e) => e.log));
+        _isLoading = false;
+      });
+    } on ApiFailure catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _isLoading = false;
+        _error = e.message;
+      });
+    }
+  }
 
   List<_CreanceItem> get _filteredCreances {
     return switch (_filter) {
@@ -228,41 +330,69 @@ class _CommercialCreancesTabState extends State<CommercialCreancesTab> {
                   SizedBox(
                     width: double.infinity,
                     child: FilledButton.icon(
-                      onPressed: () {
+                      onPressed: () async {
                         final verse = int.tryParse(montantCtrl.text.trim()) ?? 0;
                         if (verse <= 0) return;
 
-                        final modeText = switch (selectedMode) {
-                          'MOBILE_MONEY' => 'Mobile Money',
-                          'VIREMENT' => 'Virement',
-                          _ => 'Espèces',
-                        };
+                        final authVm = context.read<AuthViewModel>();
+                        if (authVm.isPreviewMode) {
+                          final modeText = switch (selectedMode) {
+                            'MOBILE_MONEY' => 'Mobile Money',
+                            'VIREMENT' => 'Virement',
+                            _ => 'Espèces',
+                          };
+                          final now = TimeOfDay.now();
+                          final hh = now.hour.toString().padLeft(2, '0');
+                          final mm = now.minute.toString().padLeft(2, '0');
 
-                        final now = TimeOfDay.now();
-                        final hh = now.hour.toString().padLeft(2, '0');
-                        final mm = now.minute.toString().padLeft(2, '0');
-
-                        setState(() {
-                          final idx = _creances.indexWhere(
-                            (c) => c.numeroFacture == item.numeroFacture,
-                          );
-                          if (idx != -1) {
-                            final nextPaye = (_creances[idx].montantPaye + verse)
-                                .clamp(0, _creances[idx].montantTotal);
-                            _creances[idx] = _creances[idx].copyWith(montantPaye: nextPaye);
+                          setState(() {
+                            final idx = _creances.indexWhere(
+                              (c) => c.numeroFacture == item.numeroFacture,
+                            );
+                            if (idx != -1) {
+                              final nextPaye = (_creances[idx].montantPaye + verse)
+                                  .clamp(0, _creances[idx].montantTotal);
+                              _creances[idx] = _creances[idx].copyWith(montantPaye: nextPaye);
+                            }
+                            _encaissements.insert(
+                              0,
+                              _EncaissementLog(
+                                clientNom: item.clientNom,
+                                numeroFacture: item.numeroFacture,
+                                mode: modeText,
+                                dateLabel: 'Aujourd\'hui • $hh:$mm',
+                                montant: verse.clamp(0, reste),
+                              ),
+                            );
+                          });
+                          Navigator.pop(ctx);
+                        } else {
+                          final fermeId = authVm.activeFerme?.id;
+                          if (fermeId == null) return;
+                          try {
+                            await context.read<VenteRepository>().enregistrerPaiement(
+                                  fermeId,
+                                  item.venteId,
+                                  montant: verse.toDouble(),
+                                  modePaiement: selectedMode,
+                                  referenceTransaction: refCtrl.text.trim(),
+                                );
+                            if (!ctx.mounted) return;
+                            Navigator.pop(ctx);
+                            await _loadRealData();
+                          } on ApiFailure catch (e) {
+                            if (!mounted) return;
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(e.message),
+                                backgroundColor: AppTheme.dangerRed,
+                                behavior: SnackBarBehavior.floating,
+                              ),
+                            );
+                            return;
                           }
-                          _encaissements.insert(
-                            0,
-                            _EncaissementLog(
-                              clientNom: item.clientNom,
-                              numeroFacture: item.numeroFacture,
-                              mode: modeText,
-                              dateLabel: 'Aujourd\'hui • $hh:$mm',
-                              montant: verse.clamp(0, reste),
-                            ),
-                          );
-                        });
-                        Navigator.pop(ctx);
+                        }
+                        if (!mounted) return;
                         showSuccessPopup(
                           context,
                           title: 'Paiement encaissé !',
@@ -391,6 +521,10 @@ class _CommercialCreancesTabState extends State<CommercialCreancesTab> {
 
   @override
   Widget build(BuildContext context) {
+    if (_isLoading) {
+      return const Center(child: CircularProgressIndicator());
+    }
+
     final openCreances = _creances.where((c) => !c.isSoldee).toList();
     final totalARecouvrer = openCreances.fold<int>(0, (acc, c) => acc + c.resteAPayer);
     final totalEnRetard = openCreances
@@ -398,9 +532,22 @@ class _CommercialCreancesTabState extends State<CommercialCreancesTab> {
         .fold<int>(0, (acc, c) => acc + c.resteAPayer);
     final totalEncaisseRecents = _encaissements.fold<int>(0, (acc, e) => acc + e.montant);
 
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
-      children: [
+    return RefreshIndicator(
+      onRefresh: _loadRealData,
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
+        children: [
+          if (_error != null) ...[
+            Card(
+              color: Colors.red.shade50,
+              child: ListTile(
+                leading: const Icon(Icons.error_outline_rounded, color: AppTheme.dangerRed),
+                title: Text(_error!, style: const TextStyle(fontSize: 13)),
+                trailing: TextButton(onPressed: _loadRealData, child: const Text('Réessayer')),
+              ),
+            ),
+            const SizedBox(height: 10),
+          ],
         // 1. Carte Héro Créances
         Container(
           padding: const EdgeInsets.all(18),
@@ -585,6 +732,7 @@ class _CommercialCreancesTabState extends State<CommercialCreancesTab> {
           ),
         ),
       ],
+      ),
     );
   }
 }
@@ -776,6 +924,7 @@ class _CreanceCard extends StatelessWidget {
 
 class _CreanceItem {
   const _CreanceItem({
+    required this.venteId,
     required this.numeroFacture,
     required this.clientNom,
     required this.clientCategorie,
@@ -787,6 +936,7 @@ class _CreanceItem {
     this.derniereRelance,
   });
 
+  final int venteId;
   final String numeroFacture;
   final String clientNom;
   final String clientCategorie;
@@ -802,6 +952,7 @@ class _CreanceItem {
 
   _CreanceItem copyWith({int? montantPaye, String? derniereRelance}) {
     return _CreanceItem(
+      venteId: venteId,
       numeroFacture: numeroFacture,
       clientNom: clientNom,
       clientCategorie: clientCategorie,
