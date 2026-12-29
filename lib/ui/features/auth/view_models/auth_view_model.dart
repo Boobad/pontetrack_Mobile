@@ -164,6 +164,24 @@ class AuthViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Re-vérifie le profil et le statut d'abonnement auprès du serveur (ex: après paiement).
+  Future<void> refreshProfile() async {
+    if (_isPreviewMode) return;
+    final profile = await _authRepository.restoreSession();
+    if (profile == null) return;
+    _user = profile;
+    final curId = _activeFerme?.id;
+    if (curId != null) {
+      final match = profile.fermes.where((f) => f.id == curId).firstOrNull;
+      if (match != null) {
+        _activeFerme = match;
+      } else if (profile.fermes.isNotEmpty) {
+        _activeFerme = profile.fermes.first;
+      }
+    }
+    notifyListeners();
+  }
+
   Future<String> getServerUrl() => _authRepository.getServerUrl();
 
   Future<void> updateServerUrl(String url) => _authRepository.updateServerUrl(url);

@@ -23,12 +23,29 @@ class FermeResume {
     required this.nom,
     this.localisation,
     required this.statut,
+    this.dateFinAbonnement,
+    this.statutAbonnement = 'ACTIF',
+    this.joursRestantsAbonnement = 30,
+    this.enEssaiGratuit = false,
+    this.montantMensuelAbonnement = 15000,
   });
 
   final int id;
   final String nom;
   final String? localisation;
   final String statut;
+  final String? dateFinAbonnement; // YYYY-MM-DD
+  final String statutAbonnement; // ESSAI | ACTIF | EXPIRE_BIENTOT | GRACE | EXPIRE
+  final int joursRestantsAbonnement;
+  final bool enEssaiGratuit;
+  final double montantMensuelAbonnement;
+
+  bool get isSuspendueOuExpiree =>
+      statut.toUpperCase() != 'ACTIF' || statutAbonnement.toUpperCase() == 'EXPIRE';
+
+  bool get isGrace => statutAbonnement.toUpperCase() == 'GRACE';
+
+  bool get isExpireBientot => statutAbonnement.toUpperCase() == 'EXPIRE_BIENTOT';
 
   factory FermeResume.fromJson(Map<String, dynamic> json) {
     return FermeResume(
@@ -36,6 +53,12 @@ class FermeResume {
       nom: json['nom'] as String? ?? '',
       localisation: json['localisation'] as String?,
       statut: json['statut'] as String? ?? 'ACTIF',
+      dateFinAbonnement: json['dateFinAbonnement']?.toString(),
+      statutAbonnement: json['statutAbonnement']?.toString() ?? 'ACTIF',
+      joursRestantsAbonnement: (json['joursRestantsAbonnement'] as num?)?.toInt() ?? 30,
+      enEssaiGratuit: json['enEssaiGratuit'] == true,
+      montantMensuelAbonnement:
+          (json['montantMensuelAbonnement'] as num?)?.toDouble() ?? 15000,
     );
   }
 
@@ -44,6 +67,11 @@ class FermeResume {
         'nom': nom,
         'localisation': localisation,
         'statut': statut,
+        'dateFinAbonnement': dateFinAbonnement,
+        'statutAbonnement': statutAbonnement,
+        'joursRestantsAbonnement': joursRestantsAbonnement,
+        'enEssaiGratuit': enEssaiGratuit,
+        'montantMensuelAbonnement': montantMensuelAbonnement,
       };
 }
 

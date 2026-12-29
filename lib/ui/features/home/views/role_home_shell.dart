@@ -147,6 +147,18 @@ class _RoleHomeShellState extends State<RoleHomeShell> {
         body: SizedBox.shrink(),
       );
     }
+
+    // Écran dédié si l'abonnement de la ferme a expiré ou si la ferme est suspendue
+    if (!authVm.isPreviewMode && ferme.isSuspendueOuExpiree) {
+      return _SubscriptionExpiredScreen(
+        ferme: ferme,
+        canSwitchFarm: user.fermes.length > 1,
+        onRefresh: () => authVm.refreshProfile(),
+        onSwitchFarm: () => _showFarmSwitcher(context, authVm),
+        onLogout: () => _confirmLogout(context, authVm),
+      );
+    }
+
     final tabs = _tabsForRole(user.role);
     final scopeKey = 'ferme_${ferme.id}_${user.role.name}_${authVm.isPreviewMode}';
     if (_activeScopeKey != scopeKey) {
@@ -227,6 +239,8 @@ class _RoleHomeShellState extends State<RoleHomeShell> {
                 ? _syncFromBanner
                 : null,
           ),
+          if (!authVm.isPreviewMode && (ferme.isExpireBientot || ferme.isGrace))
+            _SubscriptionReminderBanner(ferme: ferme),
           Expanded(
             child: KeyedSubtree(
               key: ValueKey(scopeKey),
@@ -855,6 +869,266 @@ class _NetworkStatusBanner extends StatelessWidget {
               ),
             ),
         ],
+      ),
+    );
+  }
+}
+
+class _SubscriptionReminderBanner extends StatelessWidget {
+  const _SubscriptionReminderBanner({required this.ferme});
+
+  final FermeResume ferme;
+
+  @override
+  Widget build(BuildContext context) {
+    final isGrace = ferme.isGrace;
+    final bg = isGrace ? const Color(0xFFFFEBEE) : const Color(0xFFFFF8E1);
+    final fg = isGrace ? AppTheme.dangerRed : const Color(0xFFB45309);
+    final j = ferme.joursRestantsAbonnement;
+
+    final String message;
+    if (isGrace) {
+      final restGrace = (3 + j).clamp(0, 3);
+      message = restGrace > 0
+          ? 'Abonnement expiré ! Il reste $restGrace jour(s) avant coupure — pensez à renouveler.'
+          : 'Abonnement expiré ! Dernier jour avant coupure de l\'accès.';
+    } else if (j == 0) {
+      message = 'Votre abonnement expire aujourd\'hui — pensez à renouveler.';
+    } else {
+      message = 'Abonnement : expire dans $j jour(s) — pensez à renouveler.';
+    }
+
+    return Container(
+      width: double.infinity,
+      color: bg,
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+      child: Row(
+        children: [
+          Icon(
+            isGrace ? Icons.warning_amber_rounded : Icons.schedule_rounded,
+            size: 18,
+            color: fg,
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              message,
+              style: TextStyle(
+                color: fg,
+                fontWeight: FontWeight.w700,
+                fontSize: 12.5,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SubscriptionExpiredScreen extends StatefulWidget {
+  const _SubscriptionExpiredScreen({
+    required this.ferme,
+    required this.canSwitchFarm,
+    required this.onRefresh,
+    required this.onSwitchFarm,
+    required this.onLogout,
+  });
+
+  final FermeResume ferme;
+  final bool canSwitchFarm;
+  final Future<void> Function() onRefresh;
+  final VoidCallback onSwitchFarm;
+  final VoidCallback onLogout;
+
+  @override
+  State<_SubscriptionExpiredScreen> createState() => _SubscriptionExpiredScreenState();
+}
+
+class _SubscriptionExpiredScreenState extends State<_SubscriptionExpiredScreen> {
+  bool _refreshing = false;
+
+  String _formatDate(String? iso) {
+    if (iso == null || iso.isEmpty) return '—';
+    final parts = iso.split('-');
+    if (parts.length != 3) return iso;
+    return '${parts[2]}/${parts[1]}/${parts[0]}';
+  }
+
+  String _formatFcfa(double amount) {
+    final s = amount.round().toString();
+    final buf = StringBuffer();
+    for (var i = 0; i < s.length; i++) {
+      final pos = s.length - i;
+      buf.write(s[i]);
+      if (pos > 1 && pos % 3 == 1) buf.write(' ');
+    }
+    return '${buf.toString()} FCFA / mois';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isExpired = widget.ferme.statutAbonnement.toUpperCase() == 'EXPIRE';
+
+    return Scaffold(
+      backgroundColor: const Color(0xFFF6F9F6),
+      body: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(24),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 420),
+              child: Card(
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(26)),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(22, 28, 22, 24),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        width: 78,
+                        height: 78,
+                        decoration: BoxDecoration(
+                          color: AppTheme.dangerRed.withValues(alpha: 0.12),
+                          shape: BoxShape.circle,
+                        ),
+                        child: const Icon(
+                          Icons.lock_clock_rounded,
+                          color: AppTheme.dangerRed,
+                          size: 42,
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      Text(
+                        isExpired ? 'Abonnement expiré' : 'Accès temporairement suspendu',
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          fontSize: 22,
+                          fontWeight: FontWeight.w900,
+                          color: Colors.black87,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        isExpired
+                            ? 'L\'abonnement mensuel de votre ferme est arrivé à échéance. Vos données sont en sécurité et seront immédiatement accessibles dès le renouvellement.'
+                            : 'L\'accès à cette ferme a été temporairement suspendu par l\'administrateur PonteTrack.',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 13.8,
+                          color: Colors.grey.shade700,
+                          height: 1.45,
+                        ),
+                      ),
+                      const SizedBox(height: 18),
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFF6F9F6),
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(
+                            color: AppTheme.primaryGreen.withValues(alpha: 0.2),
+                          ),
+                        ),
+                        child: Column(
+                          children: [
+                            Text(
+                              widget.ferme.nom,
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.w800,
+                                color: AppTheme.primaryGreen,
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            if (widget.ferme.dateFinAbonnement != null)
+                              Text(
+                                'Échéance : ${_formatDate(widget.ferme.dateFinAbonnement)}',
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w700,
+                                  color: Colors.grey.shade800,
+                                ),
+                              ),
+                            const SizedBox(height: 4),
+                            Text(
+                              'Tarif mensuel : ${_formatFcfa(widget.ferme.montantMensuelAbonnement)}',
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                                color: Colors.grey.shade700,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      Text(
+                        'Effectuez votre règlement (Mobile Money / Espèces) auprès de l\'équipe PonteTrack, puis appuyez ci-dessous.',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(fontSize: 12.5, color: Colors.grey.shade600),
+                      ),
+                      const SizedBox(height: 20),
+                      SizedBox(
+                        width: double.infinity,
+                        child: FilledButton.icon(
+                          style: FilledButton.styleFrom(
+                            backgroundColor: AppTheme.primaryGreen,
+                            minimumSize: const Size(double.infinity, 50),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(15),
+                            ),
+                          ),
+                          onPressed: _refreshing
+                              ? null
+                              : () async {
+                                  setState(() => _refreshing = true);
+                                  await widget.onRefresh();
+                                  if (mounted) setState(() => _refreshing = false);
+                                },
+                          icon: _refreshing
+                              ? const SizedBox(
+                                  width: 18,
+                                  height: 18,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: Colors.white,
+                                  ),
+                                )
+                              : const Icon(Icons.refresh_rounded),
+                          label: Text(
+                            _refreshing ? 'Vérification...' : 'J\'ai renouvelé — Actualiser',
+                            style: const TextStyle(fontWeight: FontWeight.w800),
+                          ),
+                        ),
+                      ),
+                      if (widget.canSwitchFarm) ...[
+                        const SizedBox(height: 10),
+                        SizedBox(
+                          width: double.infinity,
+                          child: OutlinedButton.icon(
+                            onPressed: widget.onSwitchFarm,
+                            icon: const Icon(Icons.swap_horiz_rounded),
+                            label: const Text('Changer de ferme'),
+                          ),
+                        ),
+                      ],
+                      const SizedBox(height: 8),
+                      TextButton.icon(
+                        onPressed: widget.onLogout,
+                        icon: const Icon(Icons.logout_rounded, size: 18),
+                        label: const Text('Se déconnecter'),
+                        style: TextButton.styleFrom(foregroundColor: Colors.grey.shade700),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }
