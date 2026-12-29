@@ -11,6 +11,7 @@ import '../../agent/views/agent_lots_tab.dart';
 import '../../agent/views/agent_releve_tab.dart';
 import '../../agent/views/agent_sync_tab.dart';
 import '../../auth/view_models/auth_view_model.dart';
+import '../../common/subscription_payment_card.dart';
 import '../../chef/views/chef_dashboard_tab.dart';
 import '../../chef/views/chef_lots_tab.dart';
 import '../../chef/views/chef_releves_tab.dart';
@@ -898,29 +899,42 @@ class _SubscriptionReminderBanner extends StatelessWidget {
       message = 'Abonnement : expire dans $j jour(s) — pensez à renouveler.';
     }
 
-    return Container(
-      width: double.infinity,
-      color: bg,
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
-      child: Row(
-        children: [
-          Icon(
-            isGrace ? Icons.warning_amber_rounded : Icons.schedule_rounded,
-            size: 18,
-            color: fg,
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              message,
-              style: TextStyle(
-                color: fg,
-                fontWeight: FontWeight.w700,
-                fontSize: 12.5,
+    return InkWell(
+      onTap: () => showSubscriptionPaymentSheet(context, ferme),
+      child: Container(
+        width: double.infinity,
+        color: bg,
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+        child: Row(
+          children: [
+            Icon(
+              isGrace ? Icons.warning_amber_rounded : Icons.schedule_rounded,
+              size: 18,
+              color: fg,
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                message,
+                style: TextStyle(
+                  color: fg,
+                  fontWeight: FontWeight.w700,
+                  fontSize: 12.5,
+                ),
               ),
             ),
-          ),
-        ],
+            const SizedBox(width: 6),
+            Text(
+              'Payer',
+              style: TextStyle(
+                color: fg,
+                fontWeight: FontWeight.w900,
+                fontSize: 12.5,
+                decoration: TextDecoration.underline,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -1065,12 +1079,8 @@ class _SubscriptionExpiredScreenState extends State<_SubscriptionExpiredScreen> 
                         ),
                       ),
                       const SizedBox(height: 14),
-                      Text(
-                        'Effectuez votre règlement (Mobile Money / Espèces) auprès de l\'équipe PonteTrack, puis appuyez ci-dessous.',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(fontSize: 12.5, color: Colors.grey.shade600),
-                      ),
-                      const SizedBox(height: 20),
+                      SubscriptionPaymentChannelsCard(ferme: widget.ferme),
+                      const SizedBox(height: 18),
                       SizedBox(
                         width: double.infinity,
                         child: FilledButton.icon(
